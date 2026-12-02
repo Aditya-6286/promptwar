@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { CURATED_OPPORTUNITIES } from '@careerpilot/shared';
 import type { GeminiClientPort, GeminiStructuredRequest } from '../ai/geminiClient.js';
-import { CentralOrchestrator } from '../ai/orchestrator.js';
+import { CentralOrchestrator, detectCoachSpecialistRoutes } from '../ai/orchestrator.js';
 import { store } from '../services/store.js';
 
-function createMockGeminiClient(): GeminiClientPort {
+function createMockGeminiClient(onCall?: (agentName: string) => void): GeminiClientPort {
   return {
     async generateStructured<T>(request: GeminiStructuredRequest<T>): Promise<T> {
+      onCall?.(request.agentName);
       if (request.agentName === 'Career Discovery Agent') {
         return {
           recommendations: [
@@ -268,5 +269,46 @@ describe('CentralOrchestrator & 6 Specialised Agents', () => {
 
     const afterConfirm = await store.getProfile(uid);
     expect(afterConfirm?.targetCareerRole).toBe('AI/ML Engineer');
+  });
+
+  it('supports 90-day mastery roadmaps, multi-agent routing, deduplication, and weekly summaries', async () => {
+    let callCount = 0;
+    const orchestrator = new CentralOrchestrator(
+      createMockGeminiClient(() => {
+        callCount += 1;
+      }),
+    );
+
+    // Concurrent identical requests deduplicate to 1 Gemini invocation
+    const [r1, r2] = await Promise.all([
+      orchestrator.discoverCareers(uid, { focusQuery: 'AI roles' }),
+      orchestrator.discoverCareers(uid, { focusQuery: 'AI roles' }),
+    ]);
+    expect(r1).toHaveLength(r2.length);
+    expect(callCount).toBe(1);
+
+    // 90-day roadmap runs 3 parallel 30-day blocks and produces 90 sequential daily tasks
+    const roadmap90 = await orchestrator.generateLearningRoadmap(uid, {
+      targetRole: 'AI/ML Engineer',
+      durationDays: 90,
+    });
+    expect(roadmap90.roadmap.totalDays).toBe(90);
+    expect(roadmap90.roadmap.weeklyMilestones).toHaveLength(12);
+    expect(roadmap90.tasks).toHaveLength(90);
+    expect(roadmap90.tasks[89].day).toBe(90);
+
+    // Multi-domain route detection
+    const routes = detectCoachSpecialistRoutes(
+      'Am I ready for an internship and what portfolio project should I build?',
+    );
+    expect(routes).toContain('opportunity_discovery');
+    expect(routes).toContain('skill_gap');
+    expect(routes).toContain('project_recommendation');
+
+    // Weekly summary updates agent memory and creates notification
+    const summaryRes = await orchestrator.generateWeeklySummary(uid);
+    expect(summaryRes.summary.length).toBeGreaterThan(10);
+    const mem = await store.getAgentMemory(uid);
+    expect(mem?.weeklySummary).toBe(summaryRes.summary);
   });
 });

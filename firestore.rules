@@ -16,64 +16,87 @@ service cloud.firestore {
     }
 
     function ownsIncomingDoc() {
-      return isAuthenticated() && request.resource.data.uid == request.auth.uid;
+      return isAuthenticated()
+        && request.resource.data.uid is string
+        && request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidUnchanged() {
+      return request.resource.data.uid == resource.data.uid;
     }
 
     // Document-keyed by uid
     match /users/{uid} {
-      allow read, create, update, delete: if isOwner(uid);
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.uid == uid;
     }
 
     match /profiles/{uid} {
-      allow read, create, update, delete: if isOwner(uid);
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.email is string;
     }
 
     match /agent_memory/{uid} {
-      allow read, create, update, delete: if isOwner(uid);
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.uid == uid;
     }
 
-    // User-scoped collections containing uid field
+    // User-scoped collections containing immutable uid field
     match /career_paths/{docId} {
-      allow read, update, delete: if ownsExistingDoc();
+      allow read, delete: if ownsExistingDoc();
       allow create: if ownsIncomingDoc();
+      allow update: if ownsExistingDoc() && ownsIncomingDoc() && uidUnchanged();
     }
 
     match /skill_assessments/{docId} {
-      allow read, update, delete: if ownsExistingDoc();
+      allow read, delete: if ownsExistingDoc();
       allow create: if ownsIncomingDoc();
+      allow update: if ownsExistingDoc() && ownsIncomingDoc() && uidUnchanged();
     }
 
     match /roadmaps/{docId} {
-      allow read, update, delete: if ownsExistingDoc();
+      allow read, delete: if ownsExistingDoc();
       allow create: if ownsIncomingDoc();
+      allow update: if ownsExistingDoc() && ownsIncomingDoc() && uidUnchanged();
     }
 
     match /learning_tasks/{docId} {
-      allow read, update, delete: if ownsExistingDoc();
+      allow read, delete: if ownsExistingDoc();
       allow create: if ownsIncomingDoc();
+      allow update: if ownsExistingDoc() && ownsIncomingDoc() && uidUnchanged();
     }
 
     match /projects/{docId} {
-      allow read, update, delete: if ownsExistingDoc();
+      allow read, delete: if ownsExistingDoc();
       allow create: if ownsIncomingDoc();
+      allow update: if ownsExistingDoc() && ownsIncomingDoc() && uidUnchanged();
     }
 
     match /applications/{docId} {
-      allow read, update, delete: if ownsExistingDoc();
+      allow read, delete: if ownsExistingDoc();
       allow create: if ownsIncomingDoc();
+      allow update: if ownsExistingDoc() && ownsIncomingDoc() && uidUnchanged();
     }
 
     match /chat_history/{docId} {
-      allow read, update, delete: if ownsExistingDoc();
+      allow read, delete: if ownsExistingDoc();
       allow create: if ownsIncomingDoc();
+      allow update: if ownsExistingDoc() && ownsIncomingDoc() && uidUnchanged();
     }
 
     match /notifications/{docId} {
-      allow read, update, delete: if ownsExistingDoc();
+      allow read, delete: if ownsExistingDoc();
       allow create: if ownsIncomingDoc();
+      allow update: if ownsExistingDoc() && ownsIncomingDoc() && uidUnchanged();
     }
 
-    // Curated public/authenticated opportunity catalog (server-managed)
+    // Curated public/authenticated opportunity catalog (backend/admin-managed only)
     match /opportunities/{docId} {
       allow read: if isAuthenticated();
       allow write: if false;

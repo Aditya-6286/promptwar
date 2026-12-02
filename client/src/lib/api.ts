@@ -6,6 +6,7 @@ import type {
   DifficultyLevel,
   LearningRoadmap,
   LearningTask,
+  NotificationItem,
   OpportunityApplication,
   OpportunityRecord,
   ProjectItem,
@@ -96,6 +97,7 @@ export const api = {
   getHealth: () =>
     request<{
       status: string;
+      environment: string;
       checks: { gemini: string; firebase: string };
     }>('/api/health'),
 
@@ -140,7 +142,12 @@ export const api = {
   getRoadmap: () =>
     request<{ roadmap: LearningRoadmap | null; tasks: LearningTask[] }>('/api/roadmap'),
 
-  generateRoadmap: (body: { targetRole: string; focusAreas?: string[]; regenerate?: boolean }) =>
+  generateRoadmap: (body: {
+    targetRole: string;
+    durationDays?: 30 | 90;
+    focusAreas?: string[];
+    regenerate?: boolean;
+  }) =>
     request<{ roadmap: LearningRoadmap; tasks: LearningTask[] }>('/api/ai/learning-roadmap', {
       method: 'POST',
       body: JSON.stringify(body),
@@ -183,6 +190,9 @@ export const api = {
       body: JSON.stringify(updates),
     }),
 
+  deleteProject: (id: string) =>
+    request<{ ok: boolean }>(`/api/projects/${id}`, { method: 'DELETE' }),
+
   getOpportunities: () =>
     request<{
       opportunities: OpportunityRecord[];
@@ -192,6 +202,7 @@ export const api = {
   matchOpportunities: (body: {
     category?: string;
     careerCategory?: string;
+    location?: string;
     skills?: string[];
   }) =>
     request<{ opportunities: OpportunityRecord[] }>('/api/ai/opportunity-matching', {
@@ -223,6 +234,9 @@ export const api = {
       body: JSON.stringify(updates),
     }),
 
+  deleteApplication: (id: string) =>
+    request<{ ok: boolean }>(`/api/applications/${id}`, { method: 'DELETE' }),
+
   getCoachSessions: () =>
     request<{ sessions: ChatSession[] }>('/api/ai/career-coach/sessions'),
 
@@ -231,6 +245,17 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+
+  deleteCoachSession: (id: string) =>
+    request<{ ok: boolean }>(`/api/ai/career-coach/sessions/${id}`, {
+      method: 'DELETE',
+    }),
+
+  generateWeeklySummary: () =>
+    request<{ summary: string; recommendedActions: string[] }>(
+      '/api/ai/career-coach/weekly-summary',
+      { method: 'POST' },
+    ),
 
   confirmCoachAction: (body: {
     sessionId: string;
@@ -242,6 +267,12 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
+  getNotifications: () =>
+    request<{ notifications: NotificationItem[] }>('/api/notifications'),
+
   markNotificationRead: (id: string) =>
     request<{ ok: boolean }>(`/api/notifications/${id}/read`, { method: 'POST' }),
+
+  markAllNotificationsRead: () =>
+    request<{ ok: boolean }>('/api/notifications/read-all', { method: 'POST' }),
 };

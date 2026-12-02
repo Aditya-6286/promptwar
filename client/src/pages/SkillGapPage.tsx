@@ -27,6 +27,7 @@ export function SkillGapPage() {
   const [newSkill, setNewSkill] = React.useState('');
   const [newLevel, setNewLevel] = React.useState<ProficiencyLevel>('beginner');
   const [assessments, setAssessments] = React.useState<SkillAssessmentReport[]>([]);
+  const [selectedAssessmentId, setSelectedAssessmentId] = React.useState<string>('');
   const [analyzing, setAnalyzing] = React.useState(false);
   const [savingSkills, setSavingSkills] = React.useState(false);
 
@@ -40,11 +41,15 @@ export function SkillGapPage() {
   React.useEffect(() => {
     api
       .getSkillAssessments()
-      .then((res) => setAssessments(res.assessments))
+      .then((res) => {
+        setAssessments(res.assessments);
+        if (res.assessments.length > 0) setSelectedAssessmentId(res.assessments[0].id);
+      })
       .catch(() => {});
   }, []);
 
-  const latest = assessments[0] ?? null;
+  const latest =
+    assessments.find((a) => a.id === selectedAssessmentId) ?? assessments[0] ?? null;
 
   const handleAddSkill = () => {
     const trimmed = newSkill.trim();
@@ -247,6 +252,23 @@ export function SkillGapPage() {
                 <div>
                   <CardTitle>{latest.targetRole} — Gap Report</CardTitle>
                   <CardDescription>{latest.summary}</CardDescription>
+                  {assessments.length > 1 && (
+                    <div className="mt-2">
+                      <Select
+                        aria-label="Select historical assessment"
+                        className="h-8 w-64 py-1 text-xs"
+                        value={latest.id}
+                        onChange={(e) => setSelectedAssessmentId(e.target.value)}
+                      >
+                        {assessments.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.targetRole} ({a.readinessEstimate}%) ·{' '}
+                            {new Date(a.createdAt).toLocaleDateString()}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                  )}
                 </div>
                 <div className="text-right">
                   <div className="text-2xl font-bold text-white">

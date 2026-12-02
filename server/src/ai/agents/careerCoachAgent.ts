@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { AgentName, ChatMessage, ProposedCoachAction } from '@careerpilot/shared';
-import type { GeminiClientPort } from '../geminiClient.js';
+import { sanitizeUntrustedInput, type GeminiClientPort } from '../geminiClient.js';
 import type { CompactStudentContext } from '../contextBuilder.js';
 
 const agentEnum = z.enum([
@@ -102,7 +102,7 @@ export async function runCareerCoachAgent(
     'RECENT CONVERSATION:',
     historyBlock,
     '',
-    `STUDENT QUESTION: ${userMessage}`,
+    `<student_input>STUDENT QUESTION: ${sanitizeUntrustedInput(userMessage, 1500)}</student_input>`,
     '',
     'Respond helpfully and concisely using ONLY facts from the student context. Do NOT claim you modified the student profile or saved applications—if a profile change (like updating targetCareerRole or adding a skill) would help, return it in proposedAction so the student can explicitly confirm it first.',
   ].join('\n');

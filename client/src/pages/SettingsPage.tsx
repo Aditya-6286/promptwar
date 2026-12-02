@@ -25,6 +25,15 @@ export function SettingsPage() {
     account?.preferences.compactDashboard ?? false,
   );
   const [saving, setSaving] = React.useState(false);
+  const [health, setHealth] = React.useState<{
+    status: string;
+    environment: string;
+    checks: { gemini: string; firebase: string };
+  } | null>(null);
+
+  React.useEffect(() => {
+    api.getHealth().then(setHealth).catch(() => {});
+  }, []);
 
   React.useEffect(() => {
     if (!account) return;
@@ -170,6 +179,30 @@ export function SettingsPage() {
               <KeyRound className="h-4 w-4" />
               Send Password Reset Email
             </Button>
+
+            <div className="border-t border-slate-800 pt-4">
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Backend Connectivity Status
+              </div>
+              {health ? (
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5">
+                    <div className="text-slate-400">Gemini API</div>
+                    <div className="mt-0.5 font-medium text-white">
+                      {health.checks.gemini}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5">
+                    <div className="text-slate-400">Firebase Admin</div>
+                    <div className="mt-0.5 font-medium text-white">
+                      {health.checks.firebase}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="text-xs text-slate-500">Checking API status…</div>
+              )}
+            </div>
           </div>
         </Card>
       </div>

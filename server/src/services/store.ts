@@ -405,6 +405,7 @@ export const store = {
       .collection('projects')
       .where('uid', '==', uid)
       .orderBy('updatedAt', 'desc')
+      .limit(100)
       .get();
     return snap.docs.map((d) => d.data() as ProjectItem);
   },
@@ -451,10 +452,29 @@ export const store = {
     const snap = await ref.get();
     if (!snap.exists) throw new AppError('Project not found', 404, 'NOT_FOUND');
     const existing = snap.data() as ProjectItem;
-    if (existing.uid !== uid) throw new AppError('Access denied', 403, 'FORBIDDEN');
+    if (existing.uid !== uid) throw new AppError('Project not found', 404, 'NOT_FOUND');
     const next: ProjectItem = { ...existing, ...updates, updatedAt: now };
     await ref.set(next, { merge: true });
     return next;
+  },
+
+  async deleteProject(uid: string, projectId: string): Promise<void> {
+    if (useMemoryFallback()) {
+      const existing = memory.projects.get(projectId);
+      if (!existing || existing.uid !== uid) {
+        throw new AppError('Project not found', 404, 'NOT_FOUND');
+      }
+      memory.projects.delete(projectId);
+      return;
+    }
+
+    const db = getFirestoreDb()!;
+    const ref = db.collection('projects').doc(projectId);
+    const snap = await ref.get();
+    if (!snap.exists) throw new AppError('Project not found', 404, 'NOT_FOUND');
+    const existing = snap.data() as ProjectItem;
+    if (existing.uid !== uid) throw new AppError('Project not found', 404, 'NOT_FOUND');
+    await ref.delete();
   },
 
   // 8. opportunities
@@ -488,6 +508,7 @@ export const store = {
       .collection('applications')
       .where('uid', '==', uid)
       .orderBy('updatedAt', 'desc')
+      .limit(100)
       .get();
     return snap.docs.map((d) => d.data() as OpportunityApplication);
   },
@@ -547,10 +568,29 @@ export const store = {
     const snap = await ref.get();
     if (!snap.exists) throw new AppError('Application not found', 404, 'NOT_FOUND');
     const existing = snap.data() as OpportunityApplication;
-    if (existing.uid !== uid) throw new AppError('Access denied', 403, 'FORBIDDEN');
+    if (existing.uid !== uid) throw new AppError('Application not found', 404, 'NOT_FOUND');
     const next: OpportunityApplication = { ...existing, ...updates, updatedAt: now };
     await ref.set(next, { merge: true });
     return next;
+  },
+
+  async deleteApplication(uid: string, applicationId: string): Promise<void> {
+    if (useMemoryFallback()) {
+      const existing = memory.applications.get(applicationId);
+      if (!existing || existing.uid !== uid) {
+        throw new AppError('Application not found', 404, 'NOT_FOUND');
+      }
+      memory.applications.delete(applicationId);
+      return;
+    }
+
+    const db = getFirestoreDb()!;
+    const ref = db.collection('applications').doc(applicationId);
+    const snap = await ref.get();
+    if (!snap.exists) throw new AppError('Application not found', 404, 'NOT_FOUND');
+    const existing = snap.data() as OpportunityApplication;
+    if (existing.uid !== uid) throw new AppError('Application not found', 404, 'NOT_FOUND');
+    await ref.delete();
   },
 
   // 10. agent_memory
@@ -641,6 +681,24 @@ export const store = {
     return session;
   },
 
+  async deleteChatSession(uid: string, sessionId: string): Promise<void> {
+    if (useMemoryFallback()) {
+      const existing = memory.chatHistory.get(sessionId);
+      if (!existing || existing.uid !== uid) {
+        throw new AppError('Chat session not found', 404, 'NOT_FOUND');
+      }
+      memory.chatHistory.delete(sessionId);
+      return;
+    }
+    const db = getFirestoreDb()!;
+    const ref = db.collection('chat_history').doc(sessionId);
+    const snap = await ref.get();
+    if (!snap.exists) throw new AppError('Chat session not found', 404, 'NOT_FOUND');
+    const existing = snap.data() as ChatSession;
+    if (existing.uid !== uid) throw new AppError('Chat session not found', 404, 'NOT_FOUND');
+    await ref.delete();
+  },
+
   // 12. notifications
   async listNotifications(uid: string): Promise<NotificationItem[]> {
     if (useMemoryFallback()) {
@@ -692,6 +750,31 @@ export const store = {
     if (snap.exists && (snap.data() as NotificationItem).uid === uid) {
       await ref.update({ read: true });
     }
+  },
+
+  async markAllNotificationsRead(uid: string): Promise<void> {
+    if (useMemoryFallback()) {
+      for (const [id, n] of memory.notifications.entries()) {
+        if (n.uid === uid && !n.read) {
+          memory.notifications.set(id, { ...n, read: true });
+        }
+      }
+      return;
+    }
+    const db = getFirestoreDb()!;
+    const snap = await db
+      .collection('notifications')
+      .where('uid', '==', uid)
+      .orderBy('createdAt', 'desc')
+      .limit(30)
+      .get();
+    const unreadDocs = snap.docs.filter((doc) => !(doc.data() as NotificationItem).read);
+    if (unreadDocs.length === 0) return;
+    const batch = db.batch();
+    for (const doc of unreadDocs) {
+      batch.update(doc.ref, { read: true });
+    }
+    await batch.commit();
   },
 
   // Aggregated dashboard view from real saved state

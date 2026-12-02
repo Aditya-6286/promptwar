@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { CareerRecommendation } from '@careerpilot/shared';
-import type { GeminiClientPort } from '../geminiClient.js';
+import { sanitizeUntrustedInput, type GeminiClientPort } from '../geminiClient.js';
 import type { CompactStudentContext } from '../contextBuilder.js';
 
 const careerItemSchema = z.object({
@@ -70,11 +70,14 @@ export async function runCareerDiscoveryAgent(
   context: CompactStudentContext,
   input: { focusQuery?: string; categoryFilter?: string },
 ): Promise<CareerRecommendation[]> {
+  const safeQuery = input.focusQuery
+    ? sanitizeUntrustedInput(input.focusQuery, 300)
+    : 'Recommend best-fit career paths based on my background and interests';
   const prompt = [
     'STUDENT CONTEXT:',
     context.summaryText,
     '',
-    `FOCUS QUERY: ${input.focusQuery || 'Recommend best-fit career paths based on my background and interests'}`,
+    `<student_input>FOCUS QUERY: ${safeQuery}</student_input>`,
     `CATEGORY FILTER: ${input.categoryFilter || 'All'}`,
     '',
     'Return 4 personalized career recommendations (respecting the category filter if not All) covering Technology, Business, or Other Fields as appropriate. Provide clear, honest reasoning grounded in the student academic degree, skills, and ambitions.',

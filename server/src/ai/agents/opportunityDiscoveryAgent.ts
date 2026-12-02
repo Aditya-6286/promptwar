@@ -40,7 +40,7 @@ export async function runOpportunityDiscoveryAgent(
   client: GeminiClientPort,
   context: CompactStudentContext,
   catalog: OpportunityRecord[],
-  filters?: { category?: string; careerCategory?: string; skills?: string[] },
+  filters?: { category?: string; careerCategory?: string; location?: string; skills?: string[] },
 ): Promise<OpportunityRecord[]> {
   const filtered = catalog.filter((item) => {
     if (filters?.category && filters.category !== 'All' && item.category !== filters.category) {
@@ -50,6 +50,13 @@ export async function runOpportunityDiscoveryAgent(
       filters?.careerCategory &&
       filters.careerCategory !== 'All' &&
       item.careerCategory !== filters.careerCategory
+    ) {
+      return false;
+    }
+    if (
+      filters?.location &&
+      filters.location.trim() &&
+      !item.location.toLowerCase().includes(filters.location.trim().toLowerCase())
     ) {
       return false;
     }

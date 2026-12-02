@@ -1,11 +1,13 @@
 import * as React from 'react';
 import {
   Bot,
+  CalendarCheck,
   Check,
   MessageSquarePlus,
   Send,
   ShieldAlert,
   Sparkles,
+  Trash2,
   User,
   X,
 } from 'lucide-react';
@@ -38,6 +40,8 @@ export function CareerCoachPage() {
   const [activeSession, setActiveSession] = React.useState<ChatSession | null>(null);
   const [message, setMessage] = React.useState('');
   const [sending, setSending] = React.useState(false);
+  const [summarizing, setSummarizing] = React.useState(false);
+  const [weeklySummary, setWeeklySummary] = React.useState<string>('');
 
   React.useEffect(() => {
     api
@@ -73,6 +77,39 @@ export function CareerCoachPage() {
       });
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleWeeklySummary = async () => {
+    setSummarizing(true);
+    try {
+      const res = await api.generateWeeklySummary();
+      setWeeklySummary(res.summary);
+      pushToast({ type: 'success', title: 'Weekly summary generated and saved' });
+    } catch (err) {
+      pushToast({
+        type: 'error',
+        title: 'Weekly summary failed',
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setSummarizing(false);
+    }
+  };
+
+  const handleDeleteSession = async (sessionId: string) => {
+    try {
+      await api.deleteCoachSession(sessionId);
+      setSessions((prev) => {
+        const next = prev.filter((s) => s.id !== sessionId);
+        if (activeSession?.id === sessionId) {
+          setActiveSession(next[0] ?? null);
+        }
+        return next;
+      });
+      pushToast({ type: 'info', title: 'Conversation deleted' });
+    } catch (err) {
+      pushToast({ type: 'error', title: 'Delete failed', description: String(err) });
     }
   };
 
@@ -112,16 +149,44 @@ export function CareerCoachPage() {
         title="AI Career Coach"
         subtitle="Context-aware guidance backed by your saved profile, roadmap progress, and specialized agents."
         actions={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setActiveSession(null)}
-          >
-            <MessageSquarePlus className="h-4 w-4" />
-            New Session
-          </Button>
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={summarizing}
+              onClick={handleWeeklySummary}
+            >
+              <CalendarCheck className="h-4 w-4" />
+              Weekly Summary
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setActiveSession(null)}
+            >
+              <MessageSquarePlus className="h-4 w-4" />
+              New Session
+            </Button>
+          </>
         }
       />
+
+      {weeklySummary && (
+        <Card className="border-violet-500/35 bg-violet-950/30">
+          <div className="mb-1 flex items-center justify-between">
+            <Badge variant="violet">Weekly Career Summary</Badge>
+            <button
+              type="button"
+              onClick={() => setWeeklySummary('')}
+              className="text-xs text-slate-400 hover:text-white cursor-pointer"
+              aria-label="Close weekly summary"
+            >
+              Dismiss
+            </button>
+          </div>
+          <p className="mt-2 whitespace-pre-wrap text-sm text-slate-200">{weeklySummary}</p>
+        </Card>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Session History Sidebar */}
@@ -134,21 +199,33 @@ export function CareerCoachPage() {
           ) : (
             <div className="space-y-1.5">
               {sessions.map((s) => (
-                <button
+                <div
                   key={s.id}
-                  type="button"
-                  onClick={() => setActiveSession(s)}
-                  className={`w-full rounded-xl border px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
+                  className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
                     activeSession?.id === s.id
                       ? 'border-violet-500/40 bg-violet-500/15 text-white'
                       : 'border-slate-800 bg-slate-900/50 text-slate-300 hover:bg-slate-800/70'
                   }`}
                 >
-                  <div className="truncate font-medium">{s.title}</div>
-                  <div className="mt-0.5 text-[10px] text-slate-500">
-                    {s.messages.length} messages
-                  </div>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSession(s)}
+                    className="min-w-0 flex-1 text-left cursor-pointer"
+                  >
+                    <div className="truncate font-medium">{s.title}</div>
+                    <div className="mt-0.5 text-[10px] text-slate-500">
+                      {s.messages.length} messages
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteSession(s.id)}
+                    aria-label={`Delete session ${s.title}`}
+                    className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               ))}
             </div>
           )}

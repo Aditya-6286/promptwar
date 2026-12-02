@@ -6,6 +6,7 @@ import {
   FolderGit2,
   Plus,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import type {
   DifficultyLevel,
@@ -129,6 +130,16 @@ export function ProjectLabPage() {
     }
   };
 
+  const handleDeleteProject = async (projectId: string) => {
+    try {
+      await api.deleteProject(projectId);
+      setSavedProjects((prev) => prev.filter((p) => p.id !== projectId));
+      pushToast({ type: 'info', title: 'Project removed from workspace' });
+    } catch (err) {
+      pushToast({ type: 'error', title: 'Delete failed', description: String(err) });
+    }
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -236,17 +247,29 @@ export function ProjectLabPage() {
                       {project.problemStatement}
                     </CardDescription>
                   </div>
-                  <Select
-                    className="w-40"
-                    value={project.status}
-                    onChange={(e) =>
-                      handleUpdateStatus(project, e.target.value as ProjectStatus)
-                    }
-                  >
-                    <option value="saved">Saved</option>
-                    <option value="in_progress">In Progress</option>
-                    <option value="completed">Completed</option>
-                  </Select>
+                  <div className="flex items-center gap-2">
+                    <Select
+                      aria-label={`Status for ${project.title}`}
+                      className="w-40"
+                      value={project.status}
+                      onChange={(e) =>
+                        handleUpdateStatus(project, e.target.value as ProjectStatus)
+                      }
+                    >
+                      <option value="saved">Saved</option>
+                      <option value="in_progress">In Progress</option>
+                      <option value="completed">Completed</option>
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Delete ${project.title}`}
+                      onClick={() => handleDeleteProject(project.id)}
+                    >
+                      <Trash2 className="h-4 w-4 text-slate-400 hover:text-rose-400" />
+                    </Button>
+                  </div>
                 </CardHeader>
 
                 <div className="grid gap-5 lg:grid-cols-2">
@@ -287,6 +310,12 @@ export function ProjectLabPage() {
                   </div>
 
                   <div className="space-y-3">
+                    {project.expectedOutcome && (
+                      <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs text-slate-300">
+                        <strong className="text-emerald-300">Expected Outcome:</strong>{' '}
+                        {project.expectedOutcome}
+                      </div>
+                    )}
                     <div>
                       <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
                         GitHub Documentation Checklist
@@ -297,6 +326,18 @@ export function ProjectLabPage() {
                         ))}
                       </ul>
                     </div>
+                    {project.portfolioTips?.length > 0 && (
+                      <div>
+                        <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                          Portfolio Presentation Ideas
+                        </div>
+                        <ul className="list-disc space-y-1 pl-5 text-xs text-slate-300">
+                          {project.portfolioTips.map((tip) => (
+                            <li key={tip}>{tip}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
 
                     <div className="border-t border-slate-800 pt-3">
                       <div className="mb-1.5 text-xs font-medium text-slate-300">

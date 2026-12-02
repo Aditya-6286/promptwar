@@ -104,6 +104,24 @@ aiRouter.get('/career-coach/sessions', async (req: AuthenticatedRequest, res, ne
   }
 });
 
+aiRouter.delete('/career-coach/sessions/:id', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    await store.deleteChatSession(req.user!.uid, String(req.params.id));
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+aiRouter.post('/career-coach/weekly-summary', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const result = await orchestrator.generateWeeklySummary(req.user!.uid);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
 aiRouter.post(
   '/career-coach/confirm-action',
   validateBody(confirmCoachActionSchema),

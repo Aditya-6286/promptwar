@@ -56,6 +56,7 @@ export const skillAnalysisRequestSchema = z.object({
 
 export const learningRoadmapRequestSchema = z.object({
   targetRole: z.string().trim().min(2).max(120),
+  durationDays: z.union([z.literal(30), z.literal(90)]).optional().default(30),
   focusAreas: z.array(z.string().trim().min(1)).max(10).optional(),
   regenerate: z.boolean().optional(),
 });
@@ -69,6 +70,7 @@ export const projectRecommendationRequestSchema = z.object({
 export const opportunityMatchingRequestSchema = z.object({
   category: z.string().trim().max(60).optional(),
   careerCategory: z.string().trim().max(60).optional(),
+  location: z.string().trim().max(80).optional(),
   skills: z.array(z.string().trim().min(1)).max(20).optional(),
 });
 

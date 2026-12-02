@@ -7,6 +7,7 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import type {
   ApplicationStatus,
@@ -42,6 +43,7 @@ export function OpportunityCenterPage() {
   const [applications, setApplications] = React.useState<OpportunityApplication[]>([]);
   const [categoryFilter, setCategoryFilter] = React.useState('All');
   const [careerFilter, setCareerFilter] = React.useState('All');
+  const [locationFilter, setLocationFilter] = React.useState('All');
   const [search, setSearch] = React.useState('');
   const [matching, setMatching] = React.useState(false);
   const [reminderMap, setReminderMap] = React.useState<Record<string, string>>({});
@@ -62,6 +64,7 @@ export function OpportunityCenterPage() {
       const res = await api.matchOpportunities({
         category: categoryFilter,
         careerCategory: careerFilter,
+        location: locationFilter === 'All' ? undefined : locationFilter,
       });
       setOpportunities(res.opportunities);
       pushToast({
@@ -118,9 +121,25 @@ export function OpportunityCenterPage() {
     }
   };
 
+  const handleDeleteApplication = async (appId: string) => {
+    try {
+      await api.deleteApplication(appId);
+      setApplications((prev) => prev.filter((a) => a.id !== appId));
+      pushToast({ type: 'info', title: 'Application removed from tracker' });
+    } catch (err) {
+      pushToast({ type: 'error', title: 'Delete failed', description: String(err) });
+    }
+  };
+
   const filtered = opportunities.filter((o) => {
     if (categoryFilter !== 'All' && o.category !== categoryFilter) return false;
     if (careerFilter !== 'All' && o.careerCategory !== careerFilter) return false;
+    if (
+      locationFilter !== 'All' &&
+      !o.location.toLowerCase().includes(locationFilter.toLowerCase())
+    ) {
+      return false;
+    }
     const q = search.trim().toLowerCase();
     if (
       q &&
@@ -151,17 +170,19 @@ export function OpportunityCenterPage() {
 
       {/* Filters */}
       <Card>
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-4">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-500" />
             <Input
-              placeholder="Search title, skill, or location..."
+              aria-label="Search opportunities"
+              placeholder="Search title, skill, org..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-9"
             />
           </div>
           <Select
+            aria-label="Filter by opportunity type"
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
           >
@@ -171,11 +192,25 @@ export function OpportunityCenterPage() {
               </option>
             ))}
           </Select>
-          <Select value={careerFilter} onChange={(e) => setCareerFilter(e.target.value)}>
+          <Select
+            aria-label="Filter by career category"
+            value={careerFilter}
+            onChange={(e) => setCareerFilter(e.target.value)}
+          >
             <option value="All">All Career Categories</option>
             <option value="Technology">Technology</option>
             <option value="Business">Business</option>
             <option value="Other Fields">Other Fields</option>
+          </Select>
+          <Select
+            aria-label="Filter by location"
+            value={locationFilter}
+            onChange={(e) => setLocationFilter(e.target.value)}
+          >
+            <option value="All">All Locations</option>
+            <option value="Remote">Remote</option>
+            <option value="Global">Global</option>
+            <option value="Hybrid">Hybrid</option>
           </Select>
         </div>
       </Card>
@@ -339,6 +374,14 @@ export function OpportunityCenterPage() {
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                   </a>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteApplication(app.id)}
+                    className="rounded-lg border border-slate-700 p-2 text-slate-400 hover:border-rose-500/40 hover:text-rose-400 cursor-pointer"
+                    aria-label={`Remove ${app.opportunityTitle}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
             ))}

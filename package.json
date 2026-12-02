@@ -15,13 +15,13 @@
     "build": "npm run build --workspace=shared && npm run build --workspace=server && npm run build --workspace=client",
     "start": "npm run start --workspace=server",
     "typecheck": "npm run typecheck --workspace=shared && npm run typecheck --workspace=server && npm run typecheck --workspace=client",
-    "test": "npm run test --workspace=server && npm run test --workspace=client"
+    "test": "npm run test --workspace=shared && npm run test --workspace=server && npm run test --workspace=client"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",
     "typescript": "^5.9.3"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
   }
 }

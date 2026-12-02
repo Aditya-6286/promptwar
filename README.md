@@ -2,64 +2,77 @@
 
 **From Career Confusion to Career Confidence.**
 
-CareerPilot AI is a full-stack **Agentic Career Operating System** built for college students across Engineering, Arts, Science, Commerce, Management, postgraduate programs, and fresh graduates. It pairs a unified student workspace in Cloud Firestore with a central **Multi-Agent AI Orchestrator** powered by Google Gemini.
+CareerPilot AI is a production-hardened **Agentic Career Operating System** for college students across Engineering, Arts, Science, Commerce, Management, postgraduate programs, and fresh graduates. It combines a persistent Cloud Firestore student workspace with a central **Multi-Agent AI Orchestrator** powered by Google Gemini.
 
 ---
 
-## Key Features
+## Features
 
-- **14 Complete Application Pages**:
-  - Public: Landing Page, Sign Up, Login & Password Reset
-  - Authenticated: Student Onboarding Wizard, Personalized Dashboard, Career Discovery, Skill Gap Analysis, 30-Day Learning Roadmap, AI Project Lab, Opportunity Center, AI Career Coach, Professional Profile, Progress & Analytics, Settings
-- **Multi-Agent AI System (6 Specialised Agents + Central Orchestrator)**:
-  1. **Career Discovery Agent** — Evaluates academic background, interests, and ambitions across Technology, Business, and Other Fields.
+- **14 Complete Application Routes**:
+  - Public: Landing Page (`/`), Sign Up (`/signup`), Login & Password Reset (`/login`)
+  - Authenticated: Student Onboarding (`/onboarding`), Main Dashboard (`/dashboard`), Career Discovery (`/careers`), Skill Gap Analysis (`/skills`), Personalized Learning Roadmap (`/roadmap`), AI Project Lab (`/projects`), Opportunity Center (`/opportunities`), AI Career Coach (`/coach`), Professional Profile (`/profile`), Progress & Analytics (`/analytics`), Settings (`/settings`)
+- **6 Specialised Gemini AI Agents + Central Orchestrator**:
+  1. **Career Discovery Agent** — Analyzes academic degree, interests, skills, and ambitions across Technology, Business, and Other Fields.
   2. **Skill Gap Analysis Agent** — Compares self-reported competencies against target role benchmarks with clearly labeled `AI-Estimated` readiness scores.
-  3. **Learning Roadmap Agent** — Creates 30-day structured study plans with daily objectives, public resource links, weekly milestones, and streak tracking.
-  4. **Project Recommendation Agent** — Suggests Beginner, Intermediate, and Advanced projects with architecture overviews, milestone checklists, and GitHub documentation guides.
-  5. **Opportunity Discovery Agent** — Scores and explains fit against verified official portals and clearly labeled sample references without fabricating active listings.
-  6. **Personal Career Coach Agent** — Context-aware conversational advisor that coordinates specialist insights and requires explicit user confirmation before modifying profile data.
-- **Security & Data Isolation**:
-  - Firebase Authentication + Firebase Admin ID-token verification middleware
-  - Strict `uid`-scoped Cloud Firestore security rules across 12 collections
-  - Zod schema validation on all API inputs and AI structured JSON outputs
+  3. **Learning Roadmap Agent** — Builds both **30-day intensive sprints** and **90-day mastery plans** with daily tasks, public resource links, weekly milestones, and streak tracking.
+  4. **Project Recommendation Agent** — Recommends Beginner, Intermediate, and Advanced portfolio projects with architecture overviews, milestone checklists, expected outcomes, portfolio tips, and GitHub checklists.
+  5. **Opportunity Discovery Agent** — Evaluates eligibility against verified official portals and clearly labeled sample references without fabricating active listings.
+  6. **Personal Career Coach Agent** — Coordinates multi-agent insights with persistent memory, generates weekly summaries, and requires explicit student confirmation before modifying profile records.
 
 ---
 
 ## Tech Stack
 
-- **Frontend**: React, TypeScript, Vite, Tailwind CSS, Radix/shadcn-style primitives, Lucide icons, Recharts, React Router, Firebase Web SDK
-- **Backend**: Node.js, TypeScript, Express, Zod, Helmet, Express Rate Limit, Firebase Admin SDK
-- **AI**: Google Gemini API (`@google/genai`) with structured JSON generation & retry handling
-- **Database**: Firebase Authentication + Cloud Firestore
-- **Deployment**: Docker + Google Cloud Run
+- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4, Radix UI primitives, Lucide icons, Recharts, React Router v7, Firebase Web SDK
+- **Backend**: Node.js 22, TypeScript, Express 5, Zod v4, Helmet, CORS allowlist, Express Rate Limit, Firebase Admin SDK
+- **AI**: Google Gemini API (`@google/genai`) with structured JSON schemas, timeout cancellation, prompt-injection sanitization, and exponential backoff retries
+- **Database**: Firebase Authentication + Cloud Firestore (12 collections)
+- **Deployment**: Multi-stage Docker + Google Cloud Run
 
 ---
 
-## Local Setup
+## Folder Structure
 
-### Prerequisites
-- Node.js >= 20 LTS (`v22` recommended)
-- A Google Gemini API key
-- A Firebase project with Authentication (Email/Password) and Cloud Firestore enabled
+```text
+CareerPilot AI/
+├── shared/                  # Shared types, Zod schemas, curated career & opportunity catalogs
+├── server/                  # Express REST API, Firebase Admin, Gemini client, 6 agents, orchestrator
+├── client/                  # React + Vite + Tailwind SPA (route-split chunks)
+├── docs/
+│   ├── ARCHITECTURE.md      # System, agent, and Firestore schema documentation
+│   └── DEPLOYMENT.md        # Firebase, Emulator Suite, Docker & Cloud Run guide
+├── Dockerfile               # Multi-stage non-root Cloud Run image
+├── firebase.json            # Firestore rules & indexes entrypoint
+├── firestore.rules          # Strict uid-scoped security rules
+├── firestore.indexes.json   # Composite query indexes
+└── .env.example             # Environment variable template
+```
 
-### 1. Install Dependencies
+---
+
+## Local Setup & Development
+
+### 1. Prerequisites
+- **Node.js >= 22.0.0** and npm 10+
+- Google Gemini API key (`GEMINI_API_KEY`)
+- Firebase project with Email/Password Authentication and Cloud Firestore enabled
+
+### 2. Install & Configure
 ```bash
 npm install
-```
-
-### 2. Configure Environment Variables
-```bash
 cp .env.example .env
 ```
-Fill in `.env` with your `GEMINI_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_SERVICE_ACCOUNT_JSON` (or `GOOGLE_APPLICATION_CREDENTIALS`), and `VITE_FIREBASE_*` keys.
+Populate `.env` with your Gemini and Firebase credentials.
 
-> **Local Dev Mode without Firebase credentials**: For offline UI/API exploration during development only, set `ALLOW_LOCAL_DEV_MODE=true` in `.env` (`NODE_ENV=development`). Production always enforces Firebase Auth & Firestore.
+> **Testing with Firebase Emulator Suite (recommended for local dev):** Set `FIRESTORE_EMULATOR_HOST=127.0.0.1:8081`, `FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099`, and `VITE_USE_FIREBASE_EMULATORS=true` in `.env`, then launch `firebase emulators:start --only auth,firestore`.
+>
+> **Offline dev fallback:** Setting `ALLOW_LOCAL_DEV_MODE=true` when `NODE_ENV=development` enables an in-memory store for UI testing without Firebase credentials. This flag is automatically disabled in production.
 
-### 3. Run in Development
+### 3. Run Development Servers
 ```bash
 npm run dev
 ```
-- Frontend Vite server: `http://localhost:5173`
+- Frontend Vite dev server: `http://localhost:5173`
 - Backend Express API: `http://localhost:8080`
 
 ### 4. Typecheck, Build & Test
@@ -71,6 +84,9 @@ npm test
 
 ---
 
-## Documentation
-- [Architecture Guide](docs/ARCHITECTURE.md)
-- [Google Cloud Run & Firebase Deployment Guide](docs/DEPLOYMENT.md)
+## Security & Troubleshooting
+
+- **Secrets**: Never commit `.env` or service account JSON files. `GEMINI_API_KEY` stays server-side only.
+- **`503 GEMINI_UNCONFIGURED` / `503 DATABASE_UNCONFIGURED`**: Check `/api/health/ready` and verify `.env` (or Cloud Run Secret Manager bindings).
+- **CORS `403`**: Add your deployed frontend domain to `CLIENT_ORIGIN` (comma-separated).
+- **Documentation**: See [ARCHITECTURE.md](docs/ARCHITECTURE.md) and [DEPLOYMENT.md](docs/DEPLOYMENT.md).

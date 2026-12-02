@@ -104,5 +104,84 @@ describe('CareerPilot AI API Endpoints & Security', () => {
     expect(dashRes.status).toBe(200);
     expect(dashRes.body.profile.name).toBe('Priya Nair');
     expect(dashRes.body.projects).toHaveLength(1);
+
+    // Student B cannot delete Student A's project
+    const forbiddenDelete = await request(app)
+      .delete(`/api/projects/${projRes.body.project.id}`)
+      .set('x-dev-uid', 'student-b');
+    expect(forbiddenDelete.status).toBe(404);
+
+    // Student A creates, updates, and deletes an opportunity application
+    const appCreate = await request(app)
+      .post('/api/applications')
+      .set('x-dev-uid', 'student-a')
+      .send({
+        opportunityId: 'opp-gsoc',
+        opportunityTitle: 'Google Summer of Code (GSoC)',
+        organisation: 'Google Open Source',
+        deadline: 'Annual cycle',
+        applicationLink: 'https://summerofcode.withgoogle.com/',
+        status: 'saved',
+        reminderDate: '2027-02-01',
+      });
+    expect(appCreate.status).toBe(201);
+
+    // Student B cannot update Student A's application
+    const forbiddenAppPatch = await request(app)
+      .patch(`/api/applications/${appCreate.body.application.id}`)
+      .set('x-dev-uid', 'student-b')
+      .send({ status: 'applied' });
+    expect(forbiddenAppPatch.status).toBe(404);
+
+    // Notifications created by reminder can be listed and marked read
+    const notifRes = await request(app)
+      .get('/api/notifications')
+      .set('x-dev-uid', 'student-a');
+    expect(notifRes.status).toBe(200);
+    expect(notifRes.body.notifications.length).toBeGreaterThanOrEqual(1);
+
+    const readAllRes = await request(app)
+      .post('/api/notifications/read-all')
+      .set('x-dev-uid', 'student-a');
+    expect(readAllRes.status).toBe(200);
+
+    // Student A deletes project and application cleanly
+    const delProj = await request(app)
+      .delete(`/api/projects/${projRes.body.project.id}`)
+      .set('x-dev-uid', 'student-a');
+    expect(delProj.status).toBe(200);
+
+    const delApp = await request(app)
+      .delete(`/api/applications/${appCreate.body.application.id}`)
+      .set('x-dev-uid', 'student-a');
+    expect(delApp.status).toBe(200);
+  });
+
+  it('handles readiness check, malformed JSON, unknown API routes, and untrusted CORS origins', async () => {
+    const readyRes = await request(app).get('/api/health/ready');
+    expect(readyRes.status).toBe(200);
+    expect(readyRes.body.ready).toBe(true);
+
+    const unauthUnknown = await request(app).get('/api/does-not-exist');
+    expect(unauthUnknown.status).toBe(401);
+
+    const notFoundRes = await request(app)
+      .get('/api/does-not-exist')
+      .set('x-dev-uid', 'student-a');
+    expect(notFoundRes.status).toBe(404);
+    expect(notFoundRes.body.code).toBe('NOT_FOUND');
+
+    const badJsonRes = await request(app)
+      .post('/api/projects')
+      .set('x-dev-uid', 'student-a')
+      .set('Content-Type', 'application/json')
+      .send('{"title": broken');
+    expect(badJsonRes.status).toBe(400);
+    expect(badJsonRes.body.code).toBe('INVALID_JSON');
+
+    const corsRes = await request(app)
+      .get('/api/health')
+      .set('Origin', 'https://evil-attacker.example.com');
+    expect(corsRes.status).toBe(403);
   });
 });

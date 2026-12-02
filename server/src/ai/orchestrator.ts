@@ -23,28 +23,65 @@ import { runCareerCoachAgent } from './agents/careerCoachAgent.js';
 import { store } from '../services/store.js';
 import { AppError } from '../middleware/errorHandler.js';
 
-function detectCoachSpecialistRoute(message: string): AgentName | null {
+export function detectCoachSpecialistRoutes(message: string): AgentName[] {
   const lower = message.toLowerCase();
-  if (lower.includes('internship') || lower.includes('hackathon') || lower.includes('scholarship') || lower.includes('opportunit')) {
-    return 'opportunity_discovery';
+  const routes: AgentName[] = [];
+
+  if (
+    lower.includes('internship') ||
+    lower.includes('hackathon') ||
+    lower.includes('scholarship') ||
+    lower.includes('opportunit') ||
+    lower.includes('fellowship')
+  ) {
+    routes.push('opportunity_discovery');
   }
-  if (lower.includes('missing') || lower.includes('skill gap') || lower.includes('ready for')) {
-    return 'skill_gap';
+  if (
+    lower.includes('missing') ||
+    lower.includes('skill gap') ||
+    lower.includes('ready for') ||
+    lower.includes('readiness')
+  ) {
+    routes.push('skill_gap');
   }
-  if (lower.includes('which career') || lower.includes('suitable for me') || lower.includes('career path')) {
-    return 'career_discovery';
+  if (
+    lower.includes('which career') ||
+    lower.includes('suitable for me') ||
+    lower.includes('career path') ||
+    lower.includes('career option')
+  ) {
+    routes.push('career_discovery');
   }
-  if (lower.includes('project')) {
-    return 'project_recommendation';
+  if (lower.includes('project') || lower.includes('portfolio') || lower.includes('github')) {
+    routes.push('project_recommendation');
   }
-  if (lower.includes('study plan') || lower.includes('learn today') || lower.includes('roadmap')) {
-    return 'learning_roadmap';
+  if (
+    lower.includes('study plan') ||
+    lower.includes('learn today') ||
+    lower.includes('roadmap') ||
+    lower.includes('weekly')
+  ) {
+    routes.push('learning_roadmap');
   }
-  return null;
+
+  return routes.slice(0, 3);
 }
 
 export class CentralOrchestrator {
+  private readonly inFlight = new Map<string, Promise<unknown>>();
+
   constructor(private readonly aiClient: GeminiClientPort = geminiClient) {}
+
+  private deduplicate<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const existing = this.inFlight.get(key) as Promise<T> | undefined;
+    if (existing) return existing;
+
+    const promise = fn().finally(() => {
+      this.inFlight.delete(key);
+    });
+    this.inFlight.set(key, promise);
+    return promise;
+  }
 
   private async recordAgentMemory(
     uid: string,
@@ -68,146 +105,168 @@ export class CentralOrchestrator {
     uid: string,
     input: { focusQuery?: string; categoryFilter?: string },
   ): Promise<CareerRecommendation[]> {
-    const snapshot = await store.getDashboardSnapshot(uid);
-    const context = buildCompactStudentContext(snapshot);
+    const key = `discover:${uid}:${input.categoryFilter || 'All'}:${input.focusQuery || ''}`;
+    return this.deduplicate(key, async () => {
+      const snapshot = await store.getDashboardSnapshot(uid);
+      const context = buildCompactStudentContext(snapshot);
 
-    const recommendations = await runCareerDiscoveryAgent(this.aiClient, context, input);
-    const saved = await store.saveCareerPaths(uid, recommendations);
+      const recommendations = await runCareerDiscoveryAgent(this.aiClient, context, input);
+      const saved = await store.saveCareerPaths(uid, recommendations);
 
-    await this.recordAgentMemory(
-      uid,
-      'career_discovery',
-      `Recommended ${saved.map((c) => c.title).slice(0, 3).join(', ')}`,
-    );
+      await this.recordAgentMemory(
+        uid,
+        'career_discovery',
+        `Recommended ${saved.map((c) => c.title).slice(0, 3).join(', ')}`,
+      );
 
-    return saved;
+      return saved;
+    });
   }
 
   async analyzeSkillGap(
     uid: string,
     input: { targetRole: string; skills?: SkillEntry[] },
   ): Promise<SkillAssessmentReport> {
-    const snapshot = await store.getDashboardSnapshot(uid);
-    const context = buildCompactStudentContext(snapshot);
-    const currentSkills = input.skills ?? snapshot.profile?.existingSkills ?? [];
+    const key = `skills:${uid}:${input.targetRole}`;
+    return this.deduplicate(key, async () => {
+      const snapshot = await store.getDashboardSnapshot(uid);
+      const context = buildCompactStudentContext(snapshot);
+      const currentSkills = input.skills ?? snapshot.profile?.existingSkills ?? [];
 
-    const reportDraft = await runSkillGapAgent(this.aiClient, context, {
-      targetRole: input.targetRole,
-      currentSkills,
+      const reportDraft = await runSkillGapAgent(this.aiClient, context, {
+        targetRole: input.targetRole,
+        currentSkills,
+      });
+
+      const saved = await store.saveSkillAssessment(uid, reportDraft);
+
+      await this.recordAgentMemory(
+        uid,
+        'skill_gap',
+        `${saved.targetRole}: ${saved.readinessEstimate}% AI-estimated readiness`,
+        {
+          targetCareerRole: saved.targetRole,
+          readinessEstimate: saved.readinessEstimate,
+          prioritySkillGaps: saved.missingSkills.slice(0, 5).map((m) => m.skill),
+        },
+      );
+
+      return saved;
     });
-
-    const saved = await store.saveSkillAssessment(uid, reportDraft);
-
-    await this.recordAgentMemory(
-      uid,
-      'skill_gap',
-      `${saved.targetRole}: ${saved.readinessEstimate}% AI-estimated readiness`,
-      {
-        targetCareerRole: saved.targetRole,
-        readinessEstimate: saved.readinessEstimate,
-        prioritySkillGaps: saved.missingSkills.slice(0, 5).map((m) => m.skill),
-      },
-    );
-
-    return saved;
   }
 
   async generateLearningRoadmap(
     uid: string,
-    input: { targetRole: string; focusAreas?: string[]; regenerate?: boolean },
+    input: {
+      targetRole: string;
+      durationDays?: 30 | 90;
+      focusAreas?: string[];
+      regenerate?: boolean;
+    },
   ): Promise<{ roadmap: LearningRoadmap; tasks: LearningTask[] }> {
-    const snapshot = await store.getDashboardSnapshot(uid);
-    const context = buildCompactStudentContext(snapshot);
+    const durationDays = input.durationDays === 90 ? 90 : 30;
+    const key = `roadmap:${uid}:${input.targetRole}:${durationDays}`;
+    return this.deduplicate(key, async () => {
+      const snapshot = await store.getDashboardSnapshot(uid);
+      const context = buildCompactStudentContext(snapshot);
 
-    const focusAreas =
-      input.focusAreas && input.focusAreas.length > 0
-        ? input.focusAreas
-        : snapshot.latestAssessment?.missingSkills.slice(0, 5).map((s) => s.skill);
+      const focusAreas =
+        input.focusAreas && input.focusAreas.length > 0
+          ? input.focusAreas
+          : snapshot.latestAssessment?.missingSkills.slice(0, 5).map((s) => s.skill);
 
-    const generated = await runLearningRoadmapAgent(this.aiClient, context, {
-      targetRole: input.targetRole,
-      focusAreas,
-      availableHoursPerWeek: snapshot.profile?.availableStudyHoursPerWeek,
+      const generated = await runLearningRoadmapAgent(this.aiClient, context, {
+        targetRole: input.targetRole,
+        durationDays,
+        focusAreas,
+        availableHoursPerWeek: snapshot.profile?.availableStudyHoursPerWeek,
+      });
+
+      const saved = await store.saveRoadmapWithTasks(uid, generated.roadmap, generated.tasks);
+
+      await this.recordAgentMemory(
+        uid,
+        'learning_roadmap',
+        `Generated ${durationDays}-day roadmap for ${saved.roadmap.targetRole}`,
+        {
+          targetCareerRole: saved.roadmap.targetRole,
+        },
+      );
+
+      await store.createNotification(uid, {
+        type: 'milestone',
+        title: `${durationDays}-Day Learning Roadmap Ready`,
+        message: `Your personalized roadmap for ${saved.roadmap.targetRole} (${saved.tasks.length} daily tasks) has been created.`,
+        actionUrl: '/roadmap',
+      });
+
+      return saved;
     });
-
-    const saved = await store.saveRoadmapWithTasks(uid, generated.roadmap, generated.tasks);
-
-    await this.recordAgentMemory(
-      uid,
-      'learning_roadmap',
-      `Generated 30-day roadmap for ${saved.roadmap.targetRole}`,
-      {
-        targetCareerRole: saved.roadmap.targetRole,
-      },
-    );
-
-    await store.createNotification(uid, {
-      type: 'milestone',
-      title: '30-Day Learning Roadmap Ready',
-      message: `Your personalized roadmap for ${saved.roadmap.targetRole} (${saved.tasks.length} daily tasks) has been created.`,
-      actionUrl: '/roadmap',
-    });
-
-    return saved;
   }
 
   async recommendProjects(
     uid: string,
     input: { targetRole: string; difficulty: DifficultyLevel; preferredStack?: string[] },
   ): Promise<Array<Omit<ProjectItem, 'id' | 'uid' | 'createdAt' | 'updatedAt'>>> {
-    const snapshot = await store.getDashboardSnapshot(uid);
-    const context = buildCompactStudentContext(snapshot);
+    const key = `projects:${uid}:${input.targetRole}:${input.difficulty}`;
+    return this.deduplicate(key, async () => {
+      const snapshot = await store.getDashboardSnapshot(uid);
+      const context = buildCompactStudentContext(snapshot);
 
-    const recommendations = await runProjectRecommendationAgent(this.aiClient, context, input);
+      const recommendations = await runProjectRecommendationAgent(this.aiClient, context, input);
 
-    await this.recordAgentMemory(
-      uid,
-      'project_recommendation',
-      `Suggested ${recommendations.length} ${input.difficulty} projects for ${input.targetRole}`,
-    );
+      await this.recordAgentMemory(
+        uid,
+        'project_recommendation',
+        `Suggested ${recommendations.length} ${input.difficulty} projects for ${input.targetRole}`,
+      );
 
-    return recommendations;
+      return recommendations;
+    });
   }
 
   async matchOpportunities(
     uid: string,
-    filters?: { category?: string; careerCategory?: string; skills?: string[] },
+    filters?: { category?: string; careerCategory?: string; location?: string; skills?: string[] },
   ): Promise<OpportunityRecord[]> {
-    const [snapshot, catalog] = await Promise.all([
-      store.getDashboardSnapshot(uid),
-      store.listOpportunities(),
-    ]);
-    const context = buildCompactStudentContext(snapshot);
+    const key = `opps:${uid}:${filters?.category || 'All'}:${filters?.careerCategory || 'All'}:${filters?.location || ''}`;
+    return this.deduplicate(key, async () => {
+      const [snapshot, catalog] = await Promise.all([
+        store.getDashboardSnapshot(uid),
+        store.listOpportunities(),
+      ]);
+      const context = buildCompactStudentContext(snapshot);
 
-    const matched = await runOpportunityDiscoveryAgent(
-      this.aiClient,
-      context,
-      catalog,
-      filters,
-    );
+      const matched = await runOpportunityDiscoveryAgent(
+        this.aiClient,
+        context,
+        catalog,
+        filters,
+      );
 
-    await this.recordAgentMemory(
-      uid,
-      'opportunity_discovery',
-      `Evaluated ${matched.length} curated opportunities for profile alignment`,
-    );
+      await this.recordAgentMemory(
+        uid,
+        'opportunity_discovery',
+        `Evaluated ${matched.length} curated opportunities for profile alignment`,
+      );
 
-    return matched;
+      return matched;
+    });
   }
 
   async chatWithCoach(
     uid: string,
     input: { sessionId?: string; message: string },
   ): Promise<ChatSession> {
-    const snapshot = await store.getDashboardSnapshot(uid);
-    const context = buildCompactStudentContext(snapshot);
+    const key = `coach:${uid}:${input.sessionId || 'new'}:${input.message.slice(0, 64)}`;
+    return this.deduplicate(key, async () => {
+      const [snapshot, existingSession] = await Promise.all([
+        store.getDashboardSnapshot(uid),
+        input.sessionId ? store.getChatSession(uid, input.sessionId) : Promise.resolve(null),
+      ]);
+      const context = buildCompactStudentContext(snapshot);
 
-    let session = input.sessionId
-      ? await store.getChatSession(uid, input.sessionId)
-      : null;
-
-    if (!session) {
-      session = {
+      const session: ChatSession = existingSession ?? {
         id: randomUUID(),
         uid,
         title: input.message.slice(0, 52),
@@ -215,87 +274,126 @@ export class CentralOrchestrator {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
-    }
 
-    // Coordinate with specialised context/agents when appropriate
-    const routedSpecialist = detectCoachSpecialistRoute(input.message);
-    let specialistSummary = '';
-    const extraAgents: AgentName[] = [];
+      // Gather domain summaries in parallel when a query spans multiple specialist domains
+      const routedSpecialists = detectCoachSpecialistRoutes(input.message);
+      const specialistParts = await Promise.all(
+        routedSpecialists.map(async (agent): Promise<string | null> => {
+          if (agent === 'opportunity_discovery') {
+            const opps = snapshot.recommendedOpportunities.slice(0, 3);
+            return `Opportunity Discovery: Top catalog items are ${opps
+              .map((o) => `${o.title} (${o.category}, ${o.verificationStatus})`)
+              .join('; ')}`;
+          }
+          if (agent === 'skill_gap' && snapshot.latestAssessment) {
+            return `Skill Gap Analysis (${snapshot.latestAssessment.targetRole}): ${snapshot.latestAssessment.readinessEstimate}% AI-estimated readiness; top gaps: ${snapshot.latestAssessment.missingSkills
+              .slice(0, 4)
+              .map((m) => `${m.skill} [${m.priority}]`)
+              .join(', ')}`;
+          }
+          if (agent === 'learning_roadmap' && snapshot.todayTasks.length > 0) {
+            return `Learning Roadmap: Upcoming tasks are ${snapshot.todayTasks
+              .slice(0, 3)
+              .map((t) => `Day ${t.day}: ${t.topic} (${t.estimatedMinutes}m)`)
+              .join('; ')}`;
+          }
+          if (agent === 'project_recommendation') {
+            return `Project Lab: Saved projects are ${
+              snapshot.projects.map((p) => `${p.title} (${p.status})`).join('; ') ||
+              'None saved yet'
+            }`;
+          }
+          if (agent === 'career_discovery' && snapshot.savedCareerPaths.length > 0) {
+            return `Career Discovery: Saved paths are ${snapshot.savedCareerPaths
+              .slice(0, 3)
+              .map((c) => `${c.title} (${c.fitScore}% fit)`)
+              .join('; ')}`;
+          }
+          return null;
+        }),
+      );
 
-    if (routedSpecialist === 'opportunity_discovery') {
-      const opps = snapshot.recommendedOpportunities.slice(0, 3);
-      specialistSummary = `Top verified catalog matches: ${opps
-        .map((o) => `${o.title} (${o.category}, status: ${o.verificationStatus})`)
-        .join('; ')}`;
-      extraAgents.push('opportunity_discovery');
-    } else if (routedSpecialist === 'skill_gap' && snapshot.latestAssessment) {
-      specialistSummary = `Latest Gap Report (${snapshot.latestAssessment.targetRole}): ${snapshot.latestAssessment.readinessEstimate}% readiness; missing ${snapshot.latestAssessment.missingSkills
-        .slice(0, 4)
-        .map((m) => `${m.skill} [${m.priority}]`)
-        .join(', ')}`;
-      extraAgents.push('skill_gap');
-    } else if (routedSpecialist === 'learning_roadmap' && snapshot.todayTasks.length > 0) {
-      specialistSummary = `Upcoming Roadmap Tasks: ${snapshot.todayTasks
-        .map((t) => `Day ${t.day}: ${t.topic} (${t.estimatedMinutes}m)`)
-        .join('; ')}`;
-      extraAgents.push('learning_roadmap');
-    } else if (routedSpecialist === 'project_recommendation') {
-      specialistSummary = `Current saved projects: ${
-        snapshot.projects.map((p) => `${p.title} (${p.status})`).join('; ') || 'None saved yet'
-      }`;
-      extraAgents.push('project_recommendation');
-    } else if (routedSpecialist === 'career_discovery' && snapshot.savedCareerPaths.length > 0) {
-      specialistSummary = `Saved career paths: ${snapshot.savedCareerPaths
-        .slice(0, 3)
-        .map((c) => `${c.title} (${c.fitScore}% fit)`)
-        .join('; ')}`;
-      extraAgents.push('career_discovery');
-    }
+      const specialistSummary = specialistParts.filter(Boolean).join('\n');
 
-    const coachResponse = await runCareerCoachAgent(
-      this.aiClient,
-      context,
-      session.messages,
-      input.message,
-      specialistSummary || undefined,
-    );
+      const coachResponse = await runCareerCoachAgent(
+        this.aiClient,
+        context,
+        session.messages,
+        input.message,
+        specialistSummary || undefined,
+      );
 
-    const now = new Date().toISOString();
-    const userMsg: ChatMessage = {
-      id: randomUUID(),
-      role: 'user',
-      content: input.message,
-      createdAt: now,
-    };
+      const now = new Date().toISOString();
+      const userMsg: ChatMessage = {
+        id: randomUUID(),
+        role: 'user',
+        content: input.message,
+        createdAt: now,
+      };
 
-    const mergedAgents = Array.from(
-      new Set<AgentName>(['career_coach', ...extraAgents, ...coachResponse.agentsConsulted]),
-    );
+      const mergedAgents = Array.from(
+        new Set<AgentName>(['career_coach', ...routedSpecialists, ...coachResponse.agentsConsulted]),
+      );
 
-    const assistantMsg: ChatMessage = {
-      id: randomUUID(),
-      role: 'assistant',
-      content: coachResponse.reply,
-      agentsConsulted: mergedAgents,
-      recommendedActions: coachResponse.recommendedActions,
-      ...(coachResponse.proposedAction ? { proposedAction: coachResponse.proposedAction } : {}),
-      createdAt: new Date().toISOString(),
-    };
+      const assistantMsg: ChatMessage = {
+        id: randomUUID(),
+        role: 'assistant',
+        content: coachResponse.reply,
+        agentsConsulted: mergedAgents,
+        recommendedActions: coachResponse.recommendedActions,
+        ...(coachResponse.proposedAction ? { proposedAction: coachResponse.proposedAction } : {}),
+        createdAt: new Date().toISOString(),
+      };
 
-    const updatedSession: ChatSession = {
-      ...session,
-      messages: [...session.messages, userMsg, assistantMsg],
-      updatedAt: assistantMsg.createdAt,
-    };
+      const updatedSession: ChatSession = {
+        ...session,
+        messages: [...session.messages, userMsg, assistantMsg],
+        updatedAt: assistantMsg.createdAt,
+      };
 
-    await store.saveChatSession(updatedSession);
-    await this.recordAgentMemory(
-      uid,
-      'career_coach',
-      `Coach session updated: ${coachResponse.recommendedActions[0] || 'Provided guidance'}`,
-    );
+      await store.saveChatSession(updatedSession);
+      await this.recordAgentMemory(
+        uid,
+        'career_coach',
+        `Coach session updated: ${coachResponse.recommendedActions[0] || 'Provided guidance'}`,
+      );
 
-    return updatedSession;
+      return updatedSession;
+    });
+  }
+
+  async generateWeeklySummary(uid: string): Promise<{
+    summary: string;
+    recommendedActions: string[];
+  }> {
+    const key = `weekly-summary:${uid}`;
+    return this.deduplicate(key, async () => {
+      const snapshot = await store.getDashboardSnapshot(uid);
+      const context = buildCompactStudentContext(snapshot);
+
+      const result = await runCareerCoachAgent(
+        this.aiClient,
+        context,
+        [],
+        'Generate a concise weekly career summary covering my completed roadmap tasks, active projects, top skill gaps, and top 3 priorities for next week.',
+      );
+
+      await store.updateAgentMemory(uid, {
+        weeklySummary: result.reply,
+      });
+
+      await store.createNotification(uid, {
+        type: 'ai_insight',
+        title: 'Weekly Career Coach Summary Ready',
+        message: result.reply.slice(0, 180),
+        actionUrl: '/coach',
+      });
+
+      return {
+        summary: result.reply,
+        recommendedActions: result.recommendedActions,
+      };
+    });
   }
 
   async confirmCoachAction(
@@ -336,7 +434,9 @@ export class CentralOrchestrator {
         }
       } else if (targetMsg.proposedAction.type === 'add_skill') {
         const skillName = String(targetMsg.proposedAction.payload.skillName || '').trim();
-        const level = String(targetMsg.proposedAction.payload.level || 'beginner') as SkillEntry['level'];
+        const level = String(
+          targetMsg.proposedAction.payload.level || 'beginner',
+        ) as SkillEntry['level'];
         if (skillName) {
           const exists = profile.existingSkills.some(
             (s) => s.name.toLowerCase() === skillName.toLowerCase(),

@@ -15,7 +15,7 @@ import { api } from '@/lib/api';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
+import { Input, Select } from '@/components/ui/Input';
 import { Progress } from '@/components/ui/Progress';
 import { EmptyState, PageHeader } from '@/components/ui/StateViews';
 
@@ -28,6 +28,7 @@ export function LearningRoadmapPage() {
   const [targetRole, setTargetRole] = React.useState(
     profile?.targetCareerRole || 'Software Developer',
   );
+  const [durationDays, setDurationDays] = React.useState<30 | 90>(30);
   const [weekFilter, setWeekFilter] = React.useState<number | 'all'>('all');
   const [loading, setLoading] = React.useState(true);
   const [generating, setGenerating] = React.useState(false);
@@ -52,13 +53,15 @@ export function LearningRoadmapPage() {
     try {
       const res = await api.generateRoadmap({
         targetRole: targetRole.trim(),
+        durationDays,
         regenerate,
       });
       setRoadmap(res.roadmap);
       setTasks(res.tasks);
+      setWeekFilter('all');
       pushToast({
         type: 'success',
-        title: '30-Day Roadmap generated!',
+        title: `${durationDays}-Day Roadmap generated!`,
         description: `${res.tasks.length} daily learning tasks saved.`,
       });
     } catch (err) {
@@ -90,32 +93,45 @@ export function LearningRoadmapPage() {
   const percent = tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 0;
   const visibleTasks =
     weekFilter === 'all' ? tasks : tasks.filter((t) => t.week === weekFilter);
+  const weekNumbers = roadmap
+    ? roadmap.weeklyMilestones.map((m) => m.week)
+    : [1, 2, 3, 4];
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="30-Day Learning Roadmap"
-        subtitle="Daily study objectives, curated public resources, weekly milestones, and learning streaks."
+        title="Personalized Learning Roadmap"
+        subtitle="30-day intensive or 90-day mastery study plans with daily objectives, public resources, weekly milestones, and streaks."
       />
 
       <Card>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <Input
+            aria-label="Target Career Role"
             placeholder="Target Career Role"
             value={targetRole}
             onChange={(e) => setTargetRole(e.target.value)}
             className="flex-1"
           />
+          <Select
+            aria-label="Roadmap Duration"
+            className="sm:w-44"
+            value={String(durationDays)}
+            onChange={(e) => setDurationDays(Number(e.target.value) === 90 ? 90 : 30)}
+          >
+            <option value="30">30-Day Sprint</option>
+            <option value="90">90-Day Mastery</option>
+          </Select>
           <Button onClick={() => handleGenerate(Boolean(roadmap))} loading={generating}>
             {roadmap ? (
               <>
                 <RefreshCw className="h-4 w-4" />
-                Regenerate Roadmap
+                Regenerate ({durationDays}d)
               </>
             ) : (
               <>
                 <Sparkles className="h-4 w-4" />
-                Generate 30-Day Roadmap
+                Generate {durationDays}-Day Plan
               </>
             )}
           </Button>
@@ -126,16 +142,17 @@ export function LearningRoadmapPage() {
         <EmptyState
           icon={<Map className="h-6 w-6" />}
           title="No Active Learning Roadmap"
-          description="Generate a 30-day adaptive study plan tailored to your weekly hours and priority skill gaps."
+          description="Generate a 30-day or 90-day adaptive study plan tailored to your weekly hours and priority skill gaps."
         />
       ) : roadmap ? (
         <>
-          {/* Progress Summary */}
           <div className="grid gap-4 md:grid-cols-3">
             <Card className="md:col-span-2">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <Badge variant="violet">AI-Generated Plan</Badge>
+                  <Badge variant="violet">
+                    AI-Generated {roadmap.totalDays}-Day Plan
+                  </Badge>
                   <h2 className="mt-2 text-xl font-bold text-white">{roadmap.title}</h2>
                   <p className="mt-1 text-sm text-slate-400">{roadmap.overview}</p>
                 </div>
@@ -163,7 +180,6 @@ export function LearningRoadmapPage() {
             </Card>
           </div>
 
-          {/* Weekly Milestones */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {roadmap.weeklyMilestones.map((m) => (
               <Card key={m.week}>
@@ -177,7 +193,6 @@ export function LearningRoadmapPage() {
             ))}
           </div>
 
-          {/* Week Filter Tabs & Tasks */}
           <Card>
             <CardHeader>
               <div>
@@ -187,14 +202,21 @@ export function LearningRoadmapPage() {
                 </CardDescription>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {(['all', 1, 2, 3, 4] as const).map((w) => (
+                <Button
+                  variant={weekFilter === 'all' ? 'primary' : 'outline'}
+                  size="sm"
+                  onClick={() => setWeekFilter('all')}
+                >
+                  All ({tasks.length})
+                </Button>
+                {weekNumbers.map((w) => (
                   <Button
-                    key={String(w)}
+                    key={w}
                     variant={weekFilter === w ? 'primary' : 'outline'}
                     size="sm"
                     onClick={() => setWeekFilter(w)}
                   >
-                    {w === 'all' ? 'All Days' : `Week ${w}`}
+                    W{w}
                   </Button>
                 ))}
               </div>

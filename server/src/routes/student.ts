@@ -164,6 +164,15 @@ studentRouter.patch(
   },
 );
 
+studentRouter.delete('/projects/:id', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    await store.deleteProject(req.user!.uid, String(req.params.id));
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
 studentRouter.get('/opportunities', async (req: AuthenticatedRequest, res, next) => {
   try {
     const [opportunities, applications] = await Promise.all([
@@ -205,6 +214,33 @@ studentRouter.patch(
     }
   },
 );
+
+studentRouter.delete('/applications/:id', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    await store.deleteApplication(req.user!.uid, String(req.params.id));
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+studentRouter.get('/notifications', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const notifications = await store.listNotifications(req.user!.uid);
+    res.json({ notifications });
+  } catch (err) {
+    next(err);
+  }
+});
+
+studentRouter.post('/notifications/read-all', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    await store.markAllNotificationsRead(req.user!.uid);
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
 
 studentRouter.post('/notifications/:id/read', async (req: AuthenticatedRequest, res, next) => {
   try {

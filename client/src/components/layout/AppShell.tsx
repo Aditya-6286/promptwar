@@ -2,8 +2,10 @@ import * as React from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
+  Bell,
   Bot,
   Briefcase,
+  CheckCheck,
   Compass,
   FolderGit2,
   LayoutDashboard,
@@ -17,9 +19,13 @@ import {
   UserCircle,
   X,
 } from 'lucide-react';
+import type { NotificationItem } from '@careerpilot/shared';
 import { useAuth } from '@/contexts/AuthContext';
-import { cn } from '@/lib/utils';
+import { api } from '@/lib/api';
+import { cn, formatShortDate } from '@/lib/utils';
 import { Badge } from '@/components/ui/Badge';
+import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/Button';
 
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -38,6 +44,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, profile, logout } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [notifOpen, setNotifOpen] = React.useState(false);
+  const [notifications, setNotifications] = React.useState<NotificationItem[]>([]);
+
+  const loadNotifications = React.useCallback(() => {
+    api
+      .getNotifications()
+      .then((res) => setNotifications(res.notifications))
+      .catch(() => {});
+  }, []);
+
+  React.useEffect(() => {
+    loadNotifications();
+  }, [loadNotifications]);
+
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const handleMarkRead = async (id: string) => {
+    await api.markNotificationRead(id).catch(() => {});
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+  };
+
+  const handleMarkAllRead = async () => {
+    await api.markAllNotificationsRead().catch(() => {});
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  };
 
   const handleLogout = async () => {
     await logout();
@@ -63,7 +94,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </Link>
 
-        <nav className="space-y-1">
+        <nav aria-label="Main Navigation" className="space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             return (
@@ -133,7 +164,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
-              className="absolute right-3 top-3 rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+              className="absolute right-3 top-3 rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
               aria-label="Close navigation"
             >
               <X className="h-5 w-5" />
@@ -150,7 +181,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="rounded-lg border border-slate-800 p-2 text-slate-300 hover:bg-slate-800 lg:hidden"
+              className="rounded-lg border border-slate-800 p-2 text-slate-300 hover:bg-slate-800 lg:hidden cursor-pointer"
               aria-label="Open navigation"
             >
               <Menu className="h-5 w-5" />
@@ -165,7 +196,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             {!profile?.onboardingCompleted && (
               <Link
                 to="/onboarding"
@@ -174,6 +205,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 Finish Onboarding
               </Link>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                loadNotifications();
+                setNotifOpen(true);
+              }}
+              aria-label="Open notifications"
+              className="relative rounded-xl border border-slate-800 bg-slate-900/70 p-2 text-slate-300 hover:border-violet-500/40 hover:text-white cursor-pointer"
+            >
+              <Bell className="h-4 w-4" />
+              {unreadCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-violet-600 px-1 text-[10px] font-bold text-white">
+                  {unreadCount}
+                </span>
+              )}
+            </button>
             <Link
               to="/coach"
               className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600/20 px-3 py-1.5 text-xs font-medium text-violet-200 border border-violet-500/35 hover:bg-violet-600/30"
@@ -188,6 +235,70 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {children}
         </main>
       </div>
+
+      {/* Notifications Modal */}
+      <Modal
+        open={notifOpen}
+        onOpenChange={setNotifOpen}
+        title="Notifications & Reminders"
+        description="Deadline reminders, roadmap milestones, and AI coaching updates"
+      >
+        <div className="space-y-3">
+          {unreadCount > 0 && (
+            <div className="flex justify-end">
+              <Button variant="outline" size="sm" onClick={handleMarkAllRead}>
+                <CheckCheck className="h-3.5 w-3.5" />
+                Mark All Read
+              </Button>
+            </div>
+          )}
+          {notifications.length === 0 ? (
+            <p className="py-6 text-center text-sm text-slate-400">
+              No notifications yet. Generate a roadmap or set an opportunity reminder to see alerts here.
+            </p>
+          ) : (
+            notifications.map((n) => (
+              <div
+                key={n.id}
+                className={cn(
+                  'rounded-xl border p-3 text-sm',
+                  n.read
+                    ? 'border-slate-800 bg-slate-900/40 text-slate-400'
+                    : 'border-violet-500/35 bg-violet-500/10 text-slate-100',
+                )}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="font-semibold text-white">{n.title}</div>
+                  <span className="text-[11px] text-slate-500">
+                    {formatShortDate(n.createdAt)}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-slate-300">{n.message}</p>
+                <div className="mt-2 flex items-center gap-3">
+                  {n.actionUrl && (
+                    <Link
+                      to={n.actionUrl}
+                      onClick={() => setNotifOpen(false)}
+                      className="text-xs text-violet-300 hover:underline"
+                    >
+                      Open →
+                    </Link>
+                  )}
+                  {!n.read && (
+                    <button
+                      type="button"
+                      onClick={() => handleMarkRead(n.id)}
+                      className="text-xs text-slate-400 hover:text-white cursor-pointer"
+                    >
+                      Mark read
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </Modal>
     </div>
   );
 }

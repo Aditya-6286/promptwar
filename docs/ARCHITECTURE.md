@@ -1,22 +1,44 @@
 # CareerPilot AI — Architecture
 
-## 1. Monorepo Structure
+## 1. System Overview
 
-- `shared/` (`@careerpilot/shared`): Shared TypeScript interfaces, Zod request/payload schemas, curated Career Directory across Technology, Business, and Other Fields, and curated Opportunity Portal catalog.
-- `server/` (`@careerpilot/server`): Node.js + Express REST API, Firebase Admin token verification, Central AI Orchestrator, 6 Gemini agent modules, and Cloud Firestore persistence service.
-- `client/` (`@careerpilot/client`): React + Vite + Tailwind SPA with 14 routes, Recharts visualizations, Firebase Auth context, and responsive dark-navy UI.
+```text
+┌─────────────────────────────────────────────────────────────────────────┐
+│                    React 19 + Vite + Tailwind v4 SPA                    │
+│   14 Lazy-Loaded Routes | Recharts | ErrorBoundary | Firebase Web Auth  │
+└──────────────────────────────────┬──────────────────────────────────────┘
+                                   │ HTTPS + Firebase ID Token (Bearer)
+┌──────────────────────────────────▼──────────────────────────────────────┐
+│                   Node.js 22 + Express 5 REST API                       │
+│  Helmet · Strict CORS · Rate Limiters · Request Timeouts · Zod Schemas  │
+│                                                                         │
+│  ┌───────────────────────────────────────────────────────────────────┐  │
+│  │                 Central AI Agent Orchestrator                     │  │
+│  │  Request Dedup · Compact Context · Parallel/Sequential Routing    │  │
+│  └──┬──────────┬──────────┬──────────┬──────────┬──────────┬─────────┘  │
+│     │          │          │          │          │          │            │
+│  Career     Skill      Learning   Project   Opportunity  Career         │
+│ Discovery    Gap       Roadmap      Lab      Matching    Coach          │
+│   Agent     Agent       Agent      Agent      Agent      Agent          │
+└───────────────────────────────┬─────────────────────────────────────────┘
+                                │
+             ┌──────────────────┴──────────────────┐
+             ▼                                     ▼
+   Google Gemini API                     Firebase Admin / Firestore
+ (@google/genai + JSON Schema)           (12 User-Scoped Collections)
+```
 
 ---
 
-## 2. Central AI Orchestrator & 6 Specialised Agents
+## 2. Multi-Agent Orchestration & Guardrails
 
-All AI requests flow through `server/src/ai/orchestrator.ts`:
-
-1. **Authenticate & Load Compact Context**: `contextBuilder.ts` aggregates compact summaries from `profiles`, `agent_memory`, `skill_assessments`, `roadmaps`, `projects`, and `applications` to minimize token usage.
-2. **Route & Coordinate**: Direct specialist endpoints invoke the corresponding agent; Career Coach queries detect domain intents (`skill_gap`, `learning_roadmap`, `project_recommendation`, `opportunity_discovery`, `career_discovery`) and pass coordinated specialist summaries.
-3. **Structured JSON Generation**: `geminiClient.ts` calls `@google/genai` with `responseMimeType: 'application/json'`, `responseJsonSchema`, and exponential backoff retries on `429`/`503`.
-4. **Validate & Persist**: Every response is validated via Zod before persistence to Firestore and `agent_memory`.
-5. **Confirmation Gate**: Coach-proposed profile updates (`update_target_role`, `add_skill`) are returned as `pending_confirmation` actions and only applied when the student clicks **Confirm**.
+1. **Prompt-Injection & Input Guardrails**: `sanitizeUntrustedInput()` strips control tags (`<system>`, `</student_input>`, etc.) and bounds user input length before wrapping student queries in `<student_input>` tags.
+2. **Request Deduplication**: Concurrent identical AI requests for the same `(uid, operation, key)` share a single in-flight promise.
+3. **Parallel vs. Sequential Coordination**:
+   - **90-Day Mastery Roadmaps** split into three 30-day phases executed in parallel via `Promise.all` and merged into sequential Days `1..90` across Weeks `1..12`.
+   - **Personal Career Coach** detects multi-domain queries (`skill_gap`, `learning_roadmap`, `project_recommendation`, `opportunity_discovery`, `career_discovery`), gathers domain summaries in parallel, and synthesizes a unified, student-readable response sequentially.
+4. **Confirmation-Gated Profile Writes**: Profile edits proposed by the Career Coach (`update_target_role`, `add_skill`) remain `pending_confirmation` until explicitly confirmed by the student.
+5. **Timeouts & Retries**: `GeminiClient` enforces `AbortSignal` timeouts (`AI_TIMEOUT_MS`) and retries transient `429`/`5xx` errors with exponential backoff.
 
 ---
 
@@ -25,16 +47,16 @@ All AI requests flow through `server/src/ai/orchestrator.ts`:
 | Collection | Key / Scope | Purpose |
 |---|---|---|
 | `users` | `uid` doc ID | Account metadata and notification/AI preferences |
-| `profiles` | `uid` doc ID | Personal, academic, career, skills, learning info |
+| `profiles` | `uid` doc ID | Academic stream, career goals, skills, learning preferences |
 | `career_paths` | `uid` field | Saved AI career recommendations and reasoning |
 | `skill_assessments` | `uid` field | AI-estimated skill gap reports |
-| `roadmaps` | `uid` field | 30-day roadmap metadata, streak, milestones |
-| `learning_tasks` | `uid` field | Individual Day 1–30 study tasks |
-| `projects` | `uid` field | Saved projects, status, milestones, GitHub links |
-| `opportunities` | Public catalog | Curated official portals & labeled sample records |
+| `roadmaps` | `uid` field | 30-day & 90-day roadmap metadata, streak, milestones |
+| `learning_tasks` | `uid` field | Daily study tasks (`1..30` or `1..90`) |
+| `projects` | `uid` field | Saved projects, status, milestones, GitHub repo links |
+| `opportunities` | Public catalog | Curated official portals & labeled sample references |
 | `applications` | `uid` field | Tracked applications, statuses, reminder dates |
-| `agent_memory` | `uid` doc ID | Compact cross-agent student memory |
+| `agent_memory` | `uid` doc ID | Compact cross-agent student memory & weekly summary |
 | `chat_history` | `uid` field | Persistent AI Coach sessions & action proposals |
-| `notifications` | `uid` field | Deadline reminders and milestone alerts |
+| `notifications` | `uid` field | Deadline reminders, roadmap alerts, weekly summaries |
 
-Security rules in `firestore.rules` enforce strict `request.auth.uid` ownership for all private collections.
+All 11 private collections enforce `request.auth != null` and immutable `uid` ownership in `firestore.rules`.
