@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+build/
+client/dist/
+server/dist/
+shared/dist/
+
+# Environment & Secrets — NEVER COMMIT
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+serviceAccountKey.json
+firebase-service-account*.json
+google-credentials*.json
+
+# Logs & OS files
+logs/
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# IDE / Editors
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Test & coverage
+coverage/
+.vitest/
+.firebase/
+firebase-debug.log
+firestore-debug.log

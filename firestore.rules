@@ -1,0 +1,87 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function ownsExistingDoc() {
+      return isAuthenticated() && resource.data.uid == request.auth.uid;
+    }
+
+    function ownsIncomingDoc() {
+      return isAuthenticated() && request.resource.data.uid == request.auth.uid;
+    }
+
+    // Document-keyed by uid
+    match /users/{uid} {
+      allow read, create, update, delete: if isOwner(uid);
+    }
+
+    match /profiles/{uid} {
+      allow read, create, update, delete: if isOwner(uid);
+    }
+
+    match /agent_memory/{uid} {
+      allow read, create, update, delete: if isOwner(uid);
+    }
+
+    // User-scoped collections containing uid field
+    match /career_paths/{docId} {
+      allow read, update, delete: if ownsExistingDoc();
+      allow create: if ownsIncomingDoc();
+    }
+
+    match /skill_assessments/{docId} {
+      allow read, update, delete: if ownsExistingDoc();
+      allow create: if ownsIncomingDoc();
+    }
+
+    match /roadmaps/{docId} {
+      allow read, update, delete: if ownsExistingDoc();
+      allow create: if ownsIncomingDoc();
+    }
+
+    match /learning_tasks/{docId} {
+      allow read, update, delete: if ownsExistingDoc();
+      allow create: if ownsIncomingDoc();
+    }
+
+    match /projects/{docId} {
+      allow read, update, delete: if ownsExistingDoc();
+      allow create: if ownsIncomingDoc();
+    }
+
+    match /applications/{docId} {
+      allow read, update, delete: if ownsExistingDoc();
+      allow create: if ownsIncomingDoc();
+    }
+
+    match /chat_history/{docId} {
+      allow read, update, delete: if ownsExistingDoc();
+      allow create: if ownsIncomingDoc();
+    }
+
+    match /notifications/{docId} {
+      allow read, update, delete: if ownsExistingDoc();
+      allow create: if ownsIncomingDoc();
+    }
+
+    // Curated public/authenticated opportunity catalog (server-managed)
+    match /opportunities/{docId} {
+      allow read: if isAuthenticated();
+      allow write: if false;
+    }
+
+    // Deny everything else by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

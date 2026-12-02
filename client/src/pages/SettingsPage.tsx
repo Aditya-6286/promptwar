@@ -1,0 +1,178 @@
+import * as React from 'react';
+import { KeyRound, Save, ShieldCheck } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
+import { useToast } from '@/contexts/ToastContext';
+import { api } from '@/lib/api';
+import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { PageHeader } from '@/components/ui/StateViews';
+
+export function SettingsPage() {
+  const { user, account, firebaseConfigured, resetPassword, refreshProfile } = useAuth();
+  const { pushToast } = useToast();
+
+  const [emailDeadlineReminders, setEmailDeadlineReminders] = React.useState(
+    account?.preferences.emailDeadlineReminders ?? true,
+  );
+  const [weeklySummaryEnabled, setWeeklySummaryEnabled] = React.useState(
+    account?.preferences.weeklySummaryEnabled ?? true,
+  );
+  const [aiPersonalizationEnabled, setAiPersonalizationEnabled] = React.useState(
+    account?.preferences.aiPersonalizationEnabled ?? true,
+  );
+  const [compactDashboard, setCompactDashboard] = React.useState(
+    account?.preferences.compactDashboard ?? false,
+  );
+  const [saving, setSaving] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!account) return;
+    setEmailDeadlineReminders(account.preferences.emailDeadlineReminders);
+    setWeeklySummaryEnabled(account.preferences.weeklySummaryEnabled);
+    setAiPersonalizationEnabled(account.preferences.aiPersonalizationEnabled);
+    setCompactDashboard(account.preferences.compactDashboard);
+  }, [account]);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await api.updatePreferences({
+        emailDeadlineReminders,
+        weeklySummaryEnabled,
+        aiPersonalizationEnabled,
+        compactDashboard,
+      });
+      await refreshProfile();
+      pushToast({ type: 'success', title: 'Preferences saved' });
+    } catch (err) {
+      pushToast({
+        type: 'error',
+        title: 'Could not save preferences',
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handlePasswordReset = async () => {
+    if (!user?.email) return;
+    try {
+      await resetPassword(user.email);
+      pushToast({
+        type: 'success',
+        title: 'Password reset link sent',
+        description: `Check ${user.email}`,
+      });
+    } catch (err) {
+      pushToast({
+        type: 'error',
+        title: 'Could not send reset email',
+        description: err instanceof Error ? err.message : undefined,
+      });
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Settings"
+        subtitle="Manage account security, notifications, and AI personalization controls."
+      />
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <div>
+              <CardTitle>Notification & AI Preferences</CardTitle>
+              <CardDescription>Persisted to your account record</CardDescription>
+            </div>
+          </CardHeader>
+
+          <div className="space-y-4 text-sm">
+            {[
+              {
+                label: 'Opportunity Deadline Reminders',
+                desc: 'Create in-app alerts when reminder dates are set in Opportunity Center.',
+                checked: emailDeadlineReminders,
+                set: setEmailDeadlineReminders,
+              },
+              {
+                label: 'Weekly Career Coach Summary',
+                desc: 'Enable weekly study and milestone summaries in your AI memory.',
+                checked: weeklySummaryEnabled,
+                set: setWeeklySummaryEnabled,
+              },
+              {
+                label: 'Personalized Multi-Agent Context',
+                desc: 'Allow orchestrator to share compact profile context across the 6 agents.',
+                checked: aiPersonalizationEnabled,
+                set: setAiPersonalizationEnabled,
+              },
+              {
+                label: 'Compact Dashboard Cards',
+                desc: 'Use denser spacing on dashboard widgets.',
+                checked: compactDashboard,
+                set: setCompactDashboard,
+              },
+            ].map((item) => (
+              <label
+                key={item.label}
+                className="flex cursor-pointer items-start justify-between gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-3.5"
+              >
+                <div>
+                  <div className="font-medium text-white">{item.label}</div>
+                  <div className="mt-0.5 text-xs text-slate-400">{item.desc}</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={item.checked}
+                  onChange={(e) => item.set(e.target.checked)}
+                  className="mt-1 h-4 w-4 accent-violet-500"
+                />
+              </label>
+            ))}
+
+            <Button onClick={handleSave} loading={saving}>
+              <Save className="h-4 w-4" />
+              Save Preferences
+            </Button>
+          </div>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <div>
+              <CardTitle>Account & Security</CardTitle>
+              <CardDescription>Firebase Authentication & Firestore data isolation</CardDescription>
+            </div>
+            <Badge variant={firebaseConfigured ? 'emerald' : 'amber'}>
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {firebaseConfigured ? 'Firebase Auth Active' : 'Local Dev Mode'}
+            </Badge>
+          </CardHeader>
+
+          <div className="space-y-4 text-sm text-slate-300">
+            <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3.5">
+              <div className="text-xs text-slate-400">Signed-in Email</div>
+              <div className="mt-1 font-medium text-white">{user?.email || '—'}</div>
+              <div className="mt-1 font-mono text-[11px] text-slate-500">
+                UID: {user?.uid}
+              </div>
+            </div>
+
+            <Button
+              variant="outline"
+              onClick={handlePasswordReset}
+              disabled={!firebaseConfigured}
+            >
+              <KeyRound className="h-4 w-4" />
+              Send Password Reset Email
+            </Button>
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
