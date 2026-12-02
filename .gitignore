@@ -9,6 +9,7 @@ build/
 client/dist/
 server/dist/
 shared/dist/
+*.tsbuildinfo
 
 # Environment & Secrets — NEVER COMMIT
 .env
