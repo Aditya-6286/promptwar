@@ -232,7 +232,7 @@ export function LandingPage() {
                 desc: 'Live skill comparisons, weekly milestone velocity, daily tasks, and next recommended action derived from your saved records.',
               },
               {
-                title: '30-Day Dynamic Learning Roadmap',
+                title: '30-Day & 90-Day Dynamic Roadmaps',
                 desc: 'Day-by-day objectives, estimated study minutes, learning streaks, and adaptive regeneration as you complete tasks.',
               },
               {

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { proficiencyLevelSchema, type SkillAssessmentReport, type SkillEntry } from '@careerpilot/shared';
-import type { GeminiClientPort } from '../geminiClient.js';
+import { sanitizeUntrustedInput, type GeminiClientPort } from '../geminiClient.js';
 import type { CompactStudentContext } from '../contextBuilder.js';
 
 const gapItemSchema = z.object({
@@ -24,12 +24,10 @@ const jsonSchema = {
   type: 'object',
   required: ['readinessEstimate', 'summary', 'missingSkills', 'recommendedLearningOrder'],
   properties: {
-    readinessEstimate: { type: 'number', minimum: 0, maximum: 100 },
+    readinessEstimate: { type: 'number' },
     summary: { type: 'string' },
     missingSkills: {
       type: 'array',
-      minItems: 3,
-      maxItems: 10,
       items: {
         type: 'object',
         required: [
@@ -55,9 +53,9 @@ const jsonSchema = {
             type: 'string',
             enum: ['critical', 'high', 'medium', 'nice_to_have'],
           },
-          gapScore: { type: 'number', minimum: 0, maximum: 100 },
+          gapScore: { type: 'number' },
           recommendation: { type: 'string' },
-          estimatedHours: { type: 'number', minimum: 1, maximum: 300 },
+          estimatedHours: { type: 'number' },
         },
       },
     },
@@ -69,11 +67,16 @@ export async function runSkillGapAgent(
   client: GeminiClientPort,
   context: CompactStudentContext,
   input: { targetRole: string; currentSkills: SkillEntry[] },
+  signal?: AbortSignal,
 ): Promise<Omit<SkillAssessmentReport, 'id' | 'uid' | 'createdAt'>> {
+  const safeTargetRole = sanitizeUntrustedInput(input.targetRole, 120);
   const skillsText =
     input.currentSkills.length > 0
       ? input.currentSkills
-          .map((s) => `${s.name}: ${s.level} (${s.verified ? 'verified' : 'self-reported'})`)
+          .map(
+            (s) =>
+              `${sanitizeUntrustedInput(s.name, 80)}: ${s.level} (${s.verified ? 'verified' : 'self-reported'})`,
+          )
           .join(', ')
       : 'No skills listed yet';
 
@@ -81,8 +84,8 @@ export async function runSkillGapAgent(
     'STUDENT CONTEXT:',
     context.summaryText,
     '',
-    `TARGET ROLE: ${input.targetRole}`,
-    `CURRENT SKILLS: ${skillsText}`,
+    `<student_input>TARGET ROLE: ${safeTargetRole}</student_input>`,
+    `<student_input>CURRENT SKILLS: ${skillsText}</student_input>`,
     '',
     'Analyze the gap between the student current skills and entry-level / internship readiness for the target role. Provide realistic readinessEstimate (0-100), prioritized missing or under-developed skills, concrete learning recommendations, and recommendedLearningOrder.',
   ].join('\n');
@@ -94,10 +97,11 @@ export async function runSkillGapAgent(
     prompt,
     jsonSchema,
     validator: outputValidator,
+    signal,
   });
 
   return {
-    targetRole: input.targetRole,
+    targetRole: safeTargetRole || input.targetRole,
     readinessEstimate: Math.round(result.readinessEstimate),
     isAiEstimate: true,
     verificationLabel: 'AI-Estimated Gap Analysis',

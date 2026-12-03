@@ -1,15 +1,18 @@
 import * as React from 'react';
 import {
   createUserWithEmailAndPassword,
+  GoogleAuthProvider,
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   updateProfile,
 } from 'firebase/auth';
 import type { StudentProfile, UserAccount } from '@careerpilot/shared';
 import { auth, isFirebaseConfigured } from '@/lib/firebase';
 import { api, getStoredDevUser, setStoredDevUser } from '@/lib/api';
+import { formatAuthError } from '@/lib/utils';
 
 export interface AuthUser {
   uid: string;
@@ -26,6 +29,7 @@ interface AuthContextValue {
   firebaseConfigured: boolean;
   signUp: (name: string, email: string, password: string) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
+  loginWithGoogle: () => Promise<void>;
   loginDevSandbox: (name: string, email: string) => Promise<void>;
   logout: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
@@ -90,17 +94,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         'Firebase Authentication is not configured. Add VITE_FIREBASE_* keys to .env.',
       );
     }
-    const cred = await createUserWithEmailAndPassword(auth, email, password);
-    if (name.trim()) {
-      await updateProfile(cred.user, { displayName: name.trim() });
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      if (name.trim()) {
+        await updateProfile(cred.user, { displayName: name.trim() });
+      }
+      setUser({
+        uid: cred.user.uid,
+        email: cred.user.email || email,
+        displayName: name.trim() || email.split('@')[0],
+        isDevMode: false,
+      });
+      await refreshProfile();
+    } catch (err) {
+      throw new Error(formatAuthError(err, 'Could not create account.'));
     }
-    setUser({
-      uid: cred.user.uid,
-      email: cred.user.email || email,
-      displayName: name.trim() || email.split('@')[0],
-      isDevMode: false,
-    });
-    await refreshProfile();
   };
 
   const login = async (email: string, password: string) => {
@@ -109,14 +117,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         'Firebase Authentication is not configured. Add VITE_FIREBASE_* keys to .env.',
       );
     }
-    const cred = await signInWithEmailAndPassword(auth, email, password);
-    setUser({
-      uid: cred.user.uid,
-      email: cred.user.email || email,
-      displayName: cred.user.displayName || email.split('@')[0],
-      isDevMode: false,
-    });
-    await refreshProfile();
+    try {
+      const cred = await signInWithEmailAndPassword(auth, email, password);
+      setUser({
+        uid: cred.user.uid,
+        email: cred.user.email || email,
+        displayName: cred.user.displayName || email.split('@')[0],
+        isDevMode: false,
+      });
+      await refreshProfile();
+    } catch (err) {
+      throw new Error(formatAuthError(err, 'Login failed. Check your credentials.'));
+    }
+  };
+
+  const loginWithGoogle = async () => {
+    if (!auth || !isFirebaseConfigured) {
+      throw new Error(
+        'Firebase Authentication is not configured. Add VITE_FIREBASE_* keys to .env.',
+      );
+    }
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      const cred = await signInWithPopup(auth, provider);
+      setUser({
+        uid: cred.user.uid,
+        email: cred.user.email || '',
+        displayName: cred.user.displayName || cred.user.email?.split('@')[0] || 'Student',
+        isDevMode: false,
+      });
+      await refreshProfile();
+    } catch (err) {
+      throw new Error(formatAuthError(err, 'Google sign-in failed.'));
+    }
   };
 
   const loginDevSandbox = async (name: string, email: string) => {
@@ -151,7 +185,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         'Firebase Authentication is not configured. Add VITE_FIREBASE_* keys to .env.',
       );
     }
-    await sendPasswordResetEmail(auth, email);
+    try {
+      await sendPasswordResetEmail(auth, email);
+    } catch (err) {
+      throw new Error(formatAuthError(err, 'Could not send password reset email.'));
+    }
   };
 
   return (
@@ -164,6 +202,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         firebaseConfigured: isFirebaseConfigured,
         signUp,
         login,
+        loginWithGoogle,
         loginDevSandbox,
         logout,
         resetPassword,

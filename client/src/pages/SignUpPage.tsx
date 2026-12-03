@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/Card';
 import { Input, Label } from '@/components/ui/Input';
 
 export function SignUpPage() {
-  const { signUp, loginDevSandbox, firebaseConfigured } = useAuth();
+  const { signUp, loginWithGoogle, loginDevSandbox, firebaseConfigured } = useAuth();
   const { pushToast } = useToast();
   const navigate = useNavigate();
 
@@ -37,6 +37,20 @@ export function SignUpPage() {
       navigate('/onboarding');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create account.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleSignUp = async () => {
+    setError('');
+    setSubmitting(true);
+    try {
+      await loginWithGoogle();
+      pushToast({ type: 'success', title: 'Signed in with Google', description: 'Complete your student profile to personalize your workspace.' });
+      navigate('/onboarding');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google sign-in failed.');
     } finally {
       setSubmitting(false);
     }
@@ -136,6 +150,25 @@ export function SignUpPage() {
               Create Account
               <ArrowRight className="h-4 w-4" />
             </Button>
+
+            {firebaseConfigured && (
+              <>
+                <div className="relative my-1 flex items-center justify-center text-[11px] uppercase tracking-wider text-slate-500">
+                  <span className="h-px flex-1 bg-slate-800" />
+                  <span className="px-2">or</span>
+                  <span className="h-px flex-1 bg-slate-800" />
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  disabled={submitting}
+                  onClick={handleGoogleSignUp}
+                >
+                  Continue with Google
+                </Button>
+              </>
+            )}
           </form>
 
           {!firebaseConfigured && import.meta.env.DEV && (

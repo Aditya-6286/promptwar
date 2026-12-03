@@ -13,13 +13,20 @@ shared/dist/
 
 # Environment & Secrets — NEVER COMMIT
 .env
+.env.*
 .env.local
 .env.*.local
+!.env.example
+.secrets
+.secrets/
 *.pem
 *.key
 serviceAccountKey.json
+*service-account*.json
 firebase-service-account*.json
 google-credentials*.json
+*-firebase-adminsdk-*.json
+*sa.json
 
 # Logs & OS files
 logs/

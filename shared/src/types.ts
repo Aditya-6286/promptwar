@@ -4,6 +4,8 @@ export type CareerCategory = 'Technology' | 'Business' | 'Other Fields';
 
 export type DifficultyLevel = 'Beginner' | 'Intermediate' | 'Advanced';
 
+export type WorkMode = 'Remote' | 'Hybrid' | 'Campus / On-site';
+
 export type ProjectStatus = 'saved' | 'in_progress' | 'completed';
 
 export type OpportunityCategory =
@@ -200,6 +202,7 @@ export interface OpportunityRecord {
   organisation: string;
   category: OpportunityCategory;
   careerCategory: CareerCategory;
+  workMode: WorkMode;
   description: string;
   eligibility: string;
   requiredSkills: string[];

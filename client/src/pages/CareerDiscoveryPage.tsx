@@ -9,7 +9,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input, Select } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
-import { PageHeader } from '@/components/ui/StateViews';
+import { Skeleton } from '@/components/ui/Progress';
+import { EmptyState, ErrorState, PageHeader } from '@/components/ui/StateViews';
 
 export function CareerDiscoveryPage() {
   const { profile, refreshProfile } = useAuth();
@@ -20,17 +21,28 @@ export function CareerDiscoveryPage() {
   const [search, setSearch] = React.useState('');
   const [category, setCategory] = React.useState('All');
   const [focusQuery, setFocusQuery] = React.useState('');
+  const [loading, setLoading] = React.useState(true);
+  const [loadError, setLoadError] = React.useState('');
   const [generating, setGenerating] = React.useState(false);
   const [selectedCareer, setSelectedCareer] = React.useState<CareerRecommendation | null>(null);
 
-  React.useEffect(() => {
+  const loadCareers = React.useCallback(() => {
+    setLoading(true);
+    setLoadError('');
     Promise.all([api.getCareerCatalog(), api.getSavedCareers()])
       .then(([catRes, savedRes]) => {
         setCatalog(catRes.careers);
         setAiRecs(savedRes.careers);
       })
-      .catch(() => {});
+      .catch((err) => {
+        setLoadError(err instanceof Error ? err.message : 'Failed to load career tracks');
+      })
+      .finally(() => setLoading(false));
   }, []);
+
+  React.useEffect(() => {
+    loadCareers();
+  }, [loadCareers]);
 
   const handleRunAgent = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,7 +62,10 @@ export function CareerDiscoveryPage() {
       pushToast({
         type: 'error',
         title: 'AI Career Discovery failed',
-        description: err instanceof Error ? err.message : 'Verify GEMINI_API_KEY configuration.',
+        description:
+          err instanceof Error
+            ? err.message
+            : 'AI Career Discovery is temporarily unavailable. Please try again shortly.',
       });
     } finally {
       setGenerating(false);
@@ -105,12 +120,14 @@ export function CareerDiscoveryPage() {
       <Card>
         <form onSubmit={handleRunAgent} className="flex flex-col gap-3 md:flex-row">
           <Input
+            aria-label="Career discovery focus query"
             placeholder="Ask Career Discovery Agent (e.g., 'Roles combining Economics, Python, and strategy')"
             value={focusQuery}
             onChange={(e) => setFocusQuery(e.target.value)}
             className="flex-1"
           />
           <Select
+            aria-label="Filter career category"
             className="md:w-44"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
@@ -155,7 +172,9 @@ export function CareerDiscoveryPage() {
                       </Badge>
                       <h3 className="mt-2 text-lg font-bold text-white">{rec.title}</h3>
                     </div>
-                    <Badge variant="blue">{Math.round(rec.fitScore)}% fit</Badge>
+                    <Badge variant="blue">
+                      {Math.round(rec.fitScore > 0 && rec.fitScore <= 1 ? rec.fitScore * 100 : rec.fitScore)}% fit
+                    </Badge>
                   </div>
                   <p className="mt-2 text-sm text-slate-300">{rec.description}</p>
                   <div className="mt-3 rounded-xl border border-violet-500/20 bg-violet-500/5 p-3 text-xs text-slate-300">
@@ -187,6 +206,7 @@ export function CareerDiscoveryPage() {
           <div className="relative w-full sm:w-72">
             <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-500" />
             <Input
+              aria-label="Search curated career directory"
               placeholder="Search roles or skills..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -195,6 +215,33 @@ export function CareerDiscoveryPage() {
           </div>
         </div>
 
+        {loading ? (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <Skeleton className="h-44" />
+            <Skeleton className="h-44" />
+            <Skeleton className="h-44" />
+          </div>
+        ) : loadError ? (
+          <ErrorState message={loadError} onRetry={loadCareers} />
+        ) : catalog.filter(filterCareer).length === 0 ? (
+          <EmptyState
+            icon={<Compass className="h-6 w-6" />}
+            title="No matching career tracks"
+            description="Try clearing your search query or switching back to All Categories."
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSearch('');
+                  setCategory('All');
+                }}
+              >
+                Reset Filters
+              </Button>
+            }
+          />
+        ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {catalog.filter(filterCareer).map((career) => (
             <Card key={career.id} hover className="flex flex-col justify-between">
@@ -243,6 +290,7 @@ export function CareerDiscoveryPage() {
             </Card>
           ))}
         </div>
+        )}
       </div>
 
       {/* Career Detail Modal */}

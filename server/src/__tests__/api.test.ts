@@ -157,6 +157,57 @@ describe('CareerPilot AI API Endpoints & Security', () => {
     expect(delApp.status).toBe(200);
   });
 
+  it('persists preferences, opportunities, roadmaps, and enforces UID isolation across all endpoints', async () => {
+    const prefsRes = await request(app)
+      .put('/api/settings/preferences')
+      .set('x-dev-uid', 'student-a')
+      .send({ compactDashboard: true, emailDeadlineReminders: false });
+    expect(prefsRes.status).toBe(200);
+    expect(prefsRes.body.account.preferences.compactDashboard).toBe(true);
+    expect(prefsRes.body.account.preferences.emailDeadlineReminders).toBe(false);
+
+    const oppRes = await request(app).get('/api/opportunities').set('x-dev-uid', 'student-a');
+    expect(oppRes.status).toBe(200);
+    expect(oppRes.body.opportunities.length).toBeGreaterThanOrEqual(10);
+    expect(oppRes.body.opportunities[0].workMode).toBeDefined();
+
+    // Rejects invalid GitHub URLs (javascript:) on project creation
+    const xssProjRes = await request(app)
+      .post('/api/projects')
+      .set('x-dev-uid', 'student-a')
+      .send({
+        title: 'XSS Check Project',
+        difficulty: 'Beginner',
+        problemStatement: 'Validate URL protocol enforcement.',
+        description: 'Should block non-HTTP URLs.',
+        githubUrl: 'javascript:alert(1)',
+      });
+    expect(xssProjRes.status).toBe(400);
+    expect(xssProjRes.body.code).toBe('VALIDATION_ERROR');
+
+    // Enforces auth and Zod validation on AI routes
+    const unauthAi = await request(app).post('/api/ai/career-coach').send({ message: 'Hi' });
+    expect(unauthAi.status).toBe(401);
+
+    const badAi = await request(app)
+      .post('/api/ai/learning-roadmap')
+      .set('x-dev-uid', 'student-a')
+      .send({ targetRole: 'A', durationDays: 45 });
+    expect(badAi.status).toBe(400);
+    expect(badAi.body.code).toBe('VALIDATION_ERROR');
+
+    // Missing notification/session/roadmap routes respond safely with UID isolation
+    const roadmapRes = await request(app).get('/api/roadmap').set('x-dev-uid', 'student-b');
+    expect(roadmapRes.status).toBe(200);
+    expect(roadmapRes.body.roadmap).toBeNull();
+    expect(roadmapRes.body.tasks).toEqual([]);
+
+    const delMissingSession = await request(app)
+      .delete('/api/ai/career-coach/sessions/non-existent')
+      .set('x-dev-uid', 'student-a');
+    expect(delMissingSession.status).toBe(404);
+  });
+
   it('handles readiness check, malformed JSON, unknown API routes, and untrusted CORS origins', async () => {
     const readyRes = await request(app).get('/api/health/ready');
     expect(readyRes.status).toBe(200);
@@ -183,5 +234,50 @@ describe('CareerPilot AI API Endpoints & Security', () => {
       .get('/api/health')
       .set('Origin', 'https://evil-attacker.example.com');
     expect(corsRes.status).toBe(403);
+  });
+
+  it('normalizes CLIENT_ORIGIN trailing slashes and enforces exact Cloudflare Pages origin in production', async () => {
+    const prevEnv = process.env.NODE_ENV;
+    const prevOrigin = process.env.CLIENT_ORIGIN;
+    process.env.NODE_ENV = 'production';
+    process.env.CLIENT_ORIGIN = 'https://careerpilot-ai.pages.dev/';
+
+    const { vi } = await import('vitest');
+    vi.resetModules();
+    const { createApp } = await import('../app.js');
+    const prodApp = createApp();
+
+    const allowedCors = await request(prodApp)
+      .get('/api/health')
+      .set('Origin', 'https://careerpilot-ai.pages.dev');
+    expect(allowedCors.status).toBe(200);
+    expect(allowedCors.headers['access-control-allow-origin']).toBe(
+      'https://careerpilot-ai.pages.dev',
+    );
+
+    const preflightRes = await request(prodApp)
+      .options('/api/profile')
+      .set('Origin', 'https://careerpilot-ai.pages.dev')
+      .set('Access-Control-Request-Method', 'PUT')
+      .set('Access-Control-Request-Headers', 'Authorization, Content-Type');
+    expect(preflightRes.status).toBe(204);
+    expect(preflightRes.headers['access-control-allow-origin']).toBe(
+      'https://careerpilot-ai.pages.dev',
+    );
+
+    const blockedLocalhost = await request(prodApp)
+      .get('/api/health')
+      .set('Origin', 'http://localhost:5173');
+    expect(blockedLocalhost.status).toBe(403);
+
+    const blockedPreview = await request(prodApp)
+      .get('/api/health')
+      .set('Origin', 'https://other-site.pages.dev');
+    expect(blockedPreview.status).toBe(403);
+
+    if (prevEnv !== undefined) process.env.NODE_ENV = prevEnv;
+    if (prevOrigin !== undefined) process.env.CLIENT_ORIGIN = prevOrigin;
+    else delete process.env.CLIENT_ORIGIN;
+    vi.resetModules();
   });
 });

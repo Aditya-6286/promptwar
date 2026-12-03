@@ -12,6 +12,7 @@ function buildHealthPayload() {
   const firebaseConfigured = isFirebaseAdminConfigured();
   const geminiConfigured = Boolean(env.geminiApiKey);
   const usingEmulators = isUsingFirebaseEmulators();
+  const rawFbError = getFirebaseInitError();
 
   return {
     status: 'ok',
@@ -27,7 +28,10 @@ function buildHealthPayload() {
         : env.allowLocalDevMode
           ? 'local_dev_fallback'
           : 'unconfigured',
-      firebaseError: getFirebaseInitError(),
+      firebaseError:
+        rawFbError && env.isProduction
+          ? 'Firebase Admin initialization failed (inspect server logs).'
+          : rawFbError,
     },
   };
 }
@@ -43,7 +47,7 @@ healthRouter.get('/ready', (_req, res) => {
   const dbReady = isFirebaseAdminConfigured() || env.allowLocalDevMode;
   const aiReady = Boolean(env.geminiApiKey);
 
-  if (env.isProduction && (!dbReady || !aiReady)) {
+  if (!dbReady || (env.isProduction && !aiReady)) {
     res.status(503).json({
       ...payload,
       status: 'degraded',
@@ -54,6 +58,6 @@ healthRouter.get('/ready', (_req, res) => {
 
   res.json({
     ...payload,
-    ready: dbReady,
+    ready: true,
   });
 });

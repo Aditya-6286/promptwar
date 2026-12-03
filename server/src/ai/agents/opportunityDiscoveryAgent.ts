@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { OpportunityRecord } from '@careerpilot/shared';
-import type { GeminiClientPort } from '../geminiClient.js';
+import { sanitizeUntrustedInput, type GeminiClientPort } from '../geminiClient.js';
 import type { CompactStudentContext } from '../contextBuilder.js';
 
 const matchSchema = z.object({
@@ -24,7 +24,7 @@ const jsonSchema = {
         required: ['id', 'matchScore', 'matchReason'],
         properties: {
           id: { type: 'string' },
-          matchScore: { type: 'number', minimum: 0, maximum: 100 },
+          matchScore: { type: 'number' },
           matchReason: { type: 'string' },
         },
       },
@@ -40,8 +40,22 @@ export async function runOpportunityDiscoveryAgent(
   client: GeminiClientPort,
   context: CompactStudentContext,
   catalog: OpportunityRecord[],
-  filters?: { category?: string; careerCategory?: string; location?: string; skills?: string[] },
+  filters?: {
+    category?: string;
+    careerCategory?: string;
+    location?: string;
+    workMode?: string;
+    skills?: string[];
+  },
+  signal?: AbortSignal,
 ): Promise<OpportunityRecord[]> {
+  const cleanSkills = (filters?.skills || [])
+    .map((s) => sanitizeUntrustedInput(s, 60).toLowerCase())
+    .filter(Boolean);
+  const cleanLocation = filters?.location
+    ? sanitizeUntrustedInput(filters.location, 80).toLowerCase()
+    : '';
+
   const filtered = catalog.filter((item) => {
     if (filters?.category && filters.category !== 'All' && item.category !== filters.category) {
       return false;
@@ -53,12 +67,17 @@ export async function runOpportunityDiscoveryAgent(
     ) {
       return false;
     }
-    if (
-      filters?.location &&
-      filters.location.trim() &&
-      !item.location.toLowerCase().includes(filters.location.trim().toLowerCase())
-    ) {
+    if (filters?.workMode && filters.workMode !== 'All' && item.workMode !== filters.workMode) {
       return false;
+    }
+    if (cleanLocation && !item.location.toLowerCase().includes(cleanLocation)) {
+      return false;
+    }
+    if (cleanSkills.length > 0) {
+      const haystack = `${item.title} ${item.description} ${item.requiredSkills.join(' ')}`.toLowerCase();
+      if (!cleanSkills.some((sk) => haystack.includes(sk))) {
+        return false;
+      }
     }
     return true;
   });
@@ -72,6 +91,7 @@ export async function runOpportunityDiscoveryAgent(
     title: o.title,
     category: o.category,
     careerCategory: o.careerCategory,
+    workMode: o.workMode,
     eligibility: o.eligibility,
     requiredSkills: o.requiredSkills,
     verificationStatus: o.verificationStatus,
@@ -81,7 +101,7 @@ export async function runOpportunityDiscoveryAgent(
     'STUDENT CONTEXT:',
     context.summaryText,
     '',
-    `OPTIONAL SKILL FILTER: ${filters?.skills?.join(', ') || 'None'}`,
+    `<student_input>OPTIONAL SKILL FILTER: ${cleanSkills.join(', ') || 'None'}</student_input>`,
     '',
     'VERIFIED / LABELED OPPORTUNITY CATALOG (ONLY SCORE THESE IDs, DO NOT INVENT NEW ONES):',
     JSON.stringify(compactCatalog),
@@ -94,6 +114,7 @@ export async function runOpportunityDiscoveryAgent(
     prompt,
     jsonSchema,
     validator: outputValidator,
+    signal,
   });
 
   const byId = new Map(result.matches.map((m) => [m.id, m]));

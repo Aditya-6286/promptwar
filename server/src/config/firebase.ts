@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import {
   applicationDefault,
   cert,
@@ -8,64 +9,113 @@ import {
 } from 'firebase-admin/app';
 import { getAuth, type Auth } from 'firebase-admin/auth';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
-import { env } from './env.js';
+import { env, loadEnv, type AppEnv } from './env.js';
 
 let initialized = false;
 let initError: string | null = null;
 let firebaseApp: App | null = null;
+let firestoreConfigured = false;
 
-function initFirebaseAdmin(): void {
-  if (initialized || getApps().length > 0) {
+type ServiceAccountWithProject = ServiceAccount & {
+  project_id?: string;
+};
+
+function parseAndValidateServiceAccount(
+  rawJson: string,
+  expectedProjectId: string,
+): ServiceAccountWithProject {
+  const parsed = JSON.parse(rawJson) as ServiceAccountWithProject;
+  const credProjectId = parsed.projectId || parsed.project_id || '';
+  if (!credProjectId) {
+    throw new Error('Service account JSON is missing project_id.');
+  }
+  if (expectedProjectId && credProjectId !== expectedProjectId) {
+    throw new Error(
+      `Firebase project mismatch: credential belongs to "${credProjectId}" but FIREBASE_PROJECT_ID is "${expectedProjectId}".`,
+    );
+  }
+  return parsed;
+}
+
+export function initFirebaseAdmin(config: AppEnv = env): void {
+  if (getApps().length > 0) {
     firebaseApp = getApps()[0] ?? null;
     initialized = true;
+    initError = null;
     return;
   }
 
+  initialized = false;
+  initError = null;
+  firebaseApp = null;
+
   try {
-    if (env.firebaseServiceAccountJson) {
-      const parsed = JSON.parse(env.firebaseServiceAccountJson) as ServiceAccount;
+    if (config.firebaseServiceAccountJson) {
+      const parsed = parseAndValidateServiceAccount(
+        config.firebaseServiceAccountJson,
+        config.firebaseProjectId,
+      );
+      const projectId = config.firebaseProjectId || parsed.projectId || parsed.project_id;
       firebaseApp = initializeApp({
         credential: cert(parsed),
-        projectId: env.firebaseProjectId || parsed.projectId,
+        ...(projectId ? { projectId } : {}),
       });
       initialized = true;
       return;
     }
 
-    if (process.env.GOOGLE_APPLICATION_CREDENTIALS || process.env.K_SERVICE) {
+    if (config.googleApplicationCredentials) {
+      if (!fs.existsSync(config.googleApplicationCredentials)) {
+        initError =
+          'GOOGLE_APPLICATION_CREDENTIALS file was not found at the configured path.';
+        return;
+      }
+      const rawFile = fs.readFileSync(config.googleApplicationCredentials, 'utf8');
+      const parsed = parseAndValidateServiceAccount(rawFile, config.firebaseProjectId);
+      const projectId = config.firebaseProjectId || parsed.projectId || parsed.project_id;
+      firebaseApp = initializeApp({
+        credential: cert(parsed),
+        ...(projectId ? { projectId } : {}),
+      });
+      initialized = true;
+      return;
+    }
+
+    if (process.env.K_SERVICE) {
       firebaseApp = initializeApp({
         credential: applicationDefault(),
-        ...(env.firebaseProjectId ? { projectId: env.firebaseProjectId } : {}),
+        ...(config.firebaseProjectId ? { projectId: config.firebaseProjectId } : {}),
       });
       initialized = true;
       return;
     }
 
     // Support Firebase Emulator Suite cleanly in local/CI testing
-    if (!env.isProduction && (env.firestoreEmulatorHost || env.firebaseAuthEmulatorHost)) {
+    if (!config.isProduction && (config.firestoreEmulatorHost || config.firebaseAuthEmulatorHost)) {
       firebaseApp = initializeApp({
-        projectId: env.firebaseProjectId || 'careerpilot-emulator',
+        projectId: config.firebaseProjectId || 'careerpilot-emulator',
       });
       initialized = true;
       return;
     }
 
-    if (env.firebaseProjectId && env.isProduction) {
+    if (config.firebaseProjectId && config.isProduction) {
       firebaseApp = initializeApp({
         credential: applicationDefault(),
-        projectId: env.firebaseProjectId,
+        projectId: config.firebaseProjectId,
       });
       initialized = true;
       return;
     }
 
-    initError = 'Firebase Admin credentials not configured';
+    initError =
+      'Firebase Admin credentials not configured. Set GOOGLE_APPLICATION_CREDENTIALS or FIREBASE_SERVICE_ACCOUNT_JSON.';
   } catch (err) {
     initError = err instanceof Error ? err.message : 'Failed to initialize Firebase Admin';
   }
 }
 
-initFirebaseAdmin();
+initFirebaseAdmin(loadEnv());
 
 export function isFirebaseAdminConfigured(): boolean {
   return initialized && (firebaseApp !== null || getApps().length > 0);
@@ -81,7 +131,12 @@ export function getFirebaseInitError(): string | null {
 
 export function getFirestoreDb(): Firestore | null {
   if (!isFirebaseAdminConfigured()) return null;
-  return getFirestore();
+  const db = getFirestore();
+  if (!firestoreConfigured) {
+    db.settings({ ignoreUndefinedProperties: true });
+    firestoreConfigured = true;
+  }
+  return db;
 }
 
 export function getFirebaseAuth(): Auth | null {

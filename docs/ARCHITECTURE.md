@@ -5,7 +5,7 @@
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                    React 19 + Vite + Tailwind v4 SPA                    │
-│   14 Lazy-Loaded Routes | Recharts | ErrorBoundary | Firebase Web Auth  │
+│   15 Lazy-Loaded Routes | Recharts | ErrorBoundary | Firebase Web Auth  │
 └──────────────────────────────────┬──────────────────────────────────────┘
                                    │ HTTPS + Firebase ID Token (Bearer)
 ┌──────────────────────────────────▼──────────────────────────────────────┐
@@ -38,7 +38,8 @@
    - **90-Day Mastery Roadmaps** split into three 30-day phases executed in parallel via `Promise.all` and merged into sequential Days `1..90` across Weeks `1..12`.
    - **Personal Career Coach** detects multi-domain queries (`skill_gap`, `learning_roadmap`, `project_recommendation`, `opportunity_discovery`, `career_discovery`), gathers domain summaries in parallel, and synthesizes a unified, student-readable response sequentially.
 4. **Confirmation-Gated Profile Writes**: Profile edits proposed by the Career Coach (`update_target_role`, `add_skill`) remain `pending_confirmation` until explicitly confirmed by the student.
-5. **Timeouts & Retries**: `GeminiClient` enforces `AbortSignal` timeouts (`AI_TIMEOUT_MS`) and retries transient `429`/`5xx` errors with exponential backoff.
+5. **Timeouts, Cancellation & Quota-Safe Retries**: `GeminiClient` enforces `AbortSignal` timeouts (`AI_TIMEOUT_MS`), propagates HTTP client-disconnect aborts (`499 REQUEST_CANCELLED`), skips `thinkingConfig` for `flash-lite` models, and performs at most one backoff retry strictly on transient rate/capacity errors—never retrying quota exhaustion (`429 AI_QUOTA_EXCEEDED`).
+6. **Opportunity Authenticity**: `OpportunityDiscoveryAgent` ranks only catalog records loaded from Firestore / `CURATED_OPPORTUNITIES` (filtered by category, career track, location, work mode, and skills) and preserves explicit `verified_official` vs `sample_reference` metadata.
 
 ---
 

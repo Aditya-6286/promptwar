@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/Card';
 import { Input, Label } from '@/components/ui/Input';
 
 export function LoginPage() {
-  const { login, resetPassword, loginDevSandbox, firebaseConfigured } = useAuth();
+  const { login, loginWithGoogle, resetPassword, loginDevSandbox, firebaseConfigured } = useAuth();
   const { pushToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -32,6 +32,20 @@ export function LoginPage() {
       navigate(redirectTo, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed. Check your credentials.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    setError('');
+    setSubmitting(true);
+    try {
+      await loginWithGoogle();
+      pushToast({ type: 'success', title: 'Signed in with Google' });
+      navigate(redirectTo, { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google sign-in failed.');
     } finally {
       setSubmitting(false);
     }
@@ -154,16 +168,12 @@ export function LoginPage() {
                   <Label htmlFor="login-password" className="mb-0">
                     Password
                   </Label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setResetMode(true);
-                      setError('');
-                    }}
-                    className="text-xs text-violet-400 hover:text-violet-300 cursor-pointer"
+                  <Link
+                    to="/reset-password"
+                    className="text-xs text-violet-400 hover:text-violet-300"
                   >
                     Forgot password?
-                  </button>
+                  </Link>
                 </div>
                 <Input
                   id="login-password"
@@ -179,6 +189,25 @@ export function LoginPage() {
                 Sign In
                 <ArrowRight className="h-4 w-4" />
               </Button>
+
+              {firebaseConfigured && (
+                <>
+                  <div className="relative my-1 flex items-center justify-center text-[11px] uppercase tracking-wider text-slate-500">
+                    <span className="h-px flex-1 bg-slate-800" />
+                    <span className="px-2">or</span>
+                    <span className="h-px flex-1 bg-slate-800" />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    disabled={submitting}
+                    onClick={handleGoogleLogin}
+                  >
+                    Continue with Google
+                  </Button>
+                </>
+              )}
             </form>
           )}
 

@@ -1,16 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import type {
-  AgentName,
-  CareerRecommendation,
-  ChatMessage,
-  ChatSession,
-  DifficultyLevel,
-  LearningRoadmap,
-  LearningTask,
-  OpportunityRecord,
-  ProjectItem,
-  SkillAssessmentReport,
-  SkillEntry,
+import {
+  proficiencyLevelSchema,
+  type AgentName,
+  type CareerRecommendation,
+  type ChatMessage,
+  type ChatSession,
+  type DifficultyLevel,
+  type LearningRoadmap,
+  type LearningTask,
+  type OpportunityRecord,
+  type ProjectItem,
+  type SkillAssessmentReport,
+  type SkillEntry,
 } from '@careerpilot/shared';
 import { buildCompactStudentContext } from './contextBuilder.js';
 import { geminiClient, type GeminiClientPort } from './geminiClient.js';
@@ -104,13 +105,14 @@ export class CentralOrchestrator {
   async discoverCareers(
     uid: string,
     input: { focusQuery?: string; categoryFilter?: string },
+    signal?: AbortSignal,
   ): Promise<CareerRecommendation[]> {
     const key = `discover:${uid}:${input.categoryFilter || 'All'}:${input.focusQuery || ''}`;
     return this.deduplicate(key, async () => {
       const snapshot = await store.getDashboardSnapshot(uid);
       const context = buildCompactStudentContext(snapshot);
 
-      const recommendations = await runCareerDiscoveryAgent(this.aiClient, context, input);
+      const recommendations = await runCareerDiscoveryAgent(this.aiClient, context, input, signal);
       const saved = await store.saveCareerPaths(uid, recommendations);
 
       await this.recordAgentMemory(
@@ -126,6 +128,7 @@ export class CentralOrchestrator {
   async analyzeSkillGap(
     uid: string,
     input: { targetRole: string; skills?: SkillEntry[] },
+    signal?: AbortSignal,
   ): Promise<SkillAssessmentReport> {
     const key = `skills:${uid}:${input.targetRole}`;
     return this.deduplicate(key, async () => {
@@ -133,10 +136,15 @@ export class CentralOrchestrator {
       const context = buildCompactStudentContext(snapshot);
       const currentSkills = input.skills ?? snapshot.profile?.existingSkills ?? [];
 
-      const reportDraft = await runSkillGapAgent(this.aiClient, context, {
-        targetRole: input.targetRole,
-        currentSkills,
-      });
+      const reportDraft = await runSkillGapAgent(
+        this.aiClient,
+        context,
+        {
+          targetRole: input.targetRole,
+          currentSkills,
+        },
+        signal,
+      );
 
       const saved = await store.saveSkillAssessment(uid, reportDraft);
 
@@ -163,6 +171,7 @@ export class CentralOrchestrator {
       focusAreas?: string[];
       regenerate?: boolean;
     },
+    signal?: AbortSignal,
   ): Promise<{ roadmap: LearningRoadmap; tasks: LearningTask[] }> {
     const durationDays = input.durationDays === 90 ? 90 : 30;
     const key = `roadmap:${uid}:${input.targetRole}:${durationDays}`;
@@ -175,12 +184,17 @@ export class CentralOrchestrator {
           ? input.focusAreas
           : snapshot.latestAssessment?.missingSkills.slice(0, 5).map((s) => s.skill);
 
-      const generated = await runLearningRoadmapAgent(this.aiClient, context, {
-        targetRole: input.targetRole,
-        durationDays,
-        focusAreas,
-        availableHoursPerWeek: snapshot.profile?.availableStudyHoursPerWeek,
-      });
+      const generated = await runLearningRoadmapAgent(
+        this.aiClient,
+        context,
+        {
+          targetRole: input.targetRole,
+          durationDays,
+          focusAreas,
+          availableHoursPerWeek: snapshot.profile?.availableStudyHoursPerWeek,
+        },
+        signal,
+      );
 
       const saved = await store.saveRoadmapWithTasks(uid, generated.roadmap, generated.tasks);
 
@@ -207,13 +221,19 @@ export class CentralOrchestrator {
   async recommendProjects(
     uid: string,
     input: { targetRole: string; difficulty: DifficultyLevel; preferredStack?: string[] },
+    signal?: AbortSignal,
   ): Promise<Array<Omit<ProjectItem, 'id' | 'uid' | 'createdAt' | 'updatedAt'>>> {
     const key = `projects:${uid}:${input.targetRole}:${input.difficulty}`;
     return this.deduplicate(key, async () => {
       const snapshot = await store.getDashboardSnapshot(uid);
       const context = buildCompactStudentContext(snapshot);
 
-      const recommendations = await runProjectRecommendationAgent(this.aiClient, context, input);
+      const recommendations = await runProjectRecommendationAgent(
+        this.aiClient,
+        context,
+        input,
+        signal,
+      );
 
       await this.recordAgentMemory(
         uid,
@@ -227,9 +247,16 @@ export class CentralOrchestrator {
 
   async matchOpportunities(
     uid: string,
-    filters?: { category?: string; careerCategory?: string; location?: string; skills?: string[] },
+    filters?: {
+      category?: string;
+      careerCategory?: string;
+      location?: string;
+      workMode?: string;
+      skills?: string[];
+    },
+    signal?: AbortSignal,
   ): Promise<OpportunityRecord[]> {
-    const key = `opps:${uid}:${filters?.category || 'All'}:${filters?.careerCategory || 'All'}:${filters?.location || ''}`;
+    const key = `opps:${uid}:${filters?.category || 'All'}:${filters?.careerCategory || 'All'}:${filters?.workMode || 'All'}:${filters?.location || ''}:${(filters?.skills || []).join(',')}`;
     return this.deduplicate(key, async () => {
       const [snapshot, catalog] = await Promise.all([
         store.getDashboardSnapshot(uid),
@@ -242,6 +269,7 @@ export class CentralOrchestrator {
         context,
         catalog,
         filters,
+        signal,
       );
 
       await this.recordAgentMemory(
@@ -257,6 +285,7 @@ export class CentralOrchestrator {
   async chatWithCoach(
     uid: string,
     input: { sessionId?: string; message: string },
+    signal?: AbortSignal,
   ): Promise<ChatSession> {
     const key = `coach:${uid}:${input.sessionId || 'new'}:${input.message.slice(0, 64)}`;
     return this.deduplicate(key, async () => {
@@ -321,6 +350,7 @@ export class CentralOrchestrator {
         session.messages,
         input.message,
         specialistSummary || undefined,
+        signal,
       );
 
       const now = new Date().toISOString();
@@ -362,7 +392,10 @@ export class CentralOrchestrator {
     });
   }
 
-  async generateWeeklySummary(uid: string): Promise<{
+  async generateWeeklySummary(
+    uid: string,
+    signal?: AbortSignal,
+  ): Promise<{
     summary: string;
     recommendedActions: string[];
   }> {
@@ -376,6 +409,8 @@ export class CentralOrchestrator {
         context,
         [],
         'Generate a concise weekly career summary covering my completed roadmap tasks, active projects, top skill gaps, and top 3 priorities for next week.',
+        undefined,
+        signal,
       );
 
       await store.updateAgentMemory(uid, {
@@ -424,7 +459,9 @@ export class CentralOrchestrator {
       }
 
       if (targetMsg.proposedAction.type === 'update_target_role') {
-        const nextRole = String(targetMsg.proposedAction.payload.targetCareerRole || '').trim();
+        const nextRole = String(targetMsg.proposedAction.payload.targetCareerRole || '')
+          .trim()
+          .slice(0, 120);
         if (nextRole) {
           await store.upsertProfile(uid, {
             ...profile,
@@ -433,10 +470,11 @@ export class CentralOrchestrator {
           });
         }
       } else if (targetMsg.proposedAction.type === 'add_skill') {
-        const skillName = String(targetMsg.proposedAction.payload.skillName || '').trim();
-        const level = String(
-          targetMsg.proposedAction.payload.level || 'beginner',
-        ) as SkillEntry['level'];
+        const skillName = String(targetMsg.proposedAction.payload.skillName || '')
+          .trim()
+          .slice(0, 80);
+        const parsedLevel = proficiencyLevelSchema.safeParse(targetMsg.proposedAction.payload.level);
+        const level: SkillEntry['level'] = parsedLevel.success ? parsedLevel.data : 'beginner';
         if (skillName) {
           const exists = profile.existingSkills.some(
             (s) => s.name.toLowerCase() === skillName.toLowerCase(),

@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import { CAREER_CATALOG, CURATED_OPPORTUNITIES } from '../catalog.js';
 import {
   applicationCreateSchema,
   careerCoachRequestSchema,
+  confirmCoachActionSchema,
   learningRoadmapRequestSchema,
+  opportunityMatchingRequestSchema,
   profileUpsertSchema,
   projectCreateSchema,
+  projectUpdateSchema,
   skillAnalysisRequestSchema,
+  userPreferencesSchema,
 } from '../schemas.js';
+import { isSafeHttpUrl, proficiencyToScore } from '../utils.js';
 
 describe('shared Zod schemas', () => {
   it('validates complete student onboarding profiles across non-CS degrees', () => {
@@ -90,5 +96,72 @@ describe('shared Zod schemas', () => {
         description: 'Structured qualitative and quantitative report.',
       }).success,
     ).toBe(true);
+  });
+
+  it('rejects javascript: or malformed URLs in applications and projects while allowing empty githubUrl', () => {
+    expect(isSafeHttpUrl('https://github.com/student/project')).toBe(true);
+    expect(isSafeHttpUrl('http://localhost:8080')).toBe(true);
+    expect(isSafeHttpUrl('javascript:alert(1)')).toBe(false);
+    expect(isSafeHttpUrl('data:text/html,<script>')).toBe(false);
+
+    expect(
+      applicationCreateSchema.safeParse({
+        opportunityId: 'opp-1',
+        opportunityTitle: 'Test',
+        organisation: 'Org',
+        deadline: '2027-01-01',
+        applicationLink: 'javascript:alert(1)',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      projectUpdateSchema.safeParse({ githubUrl: 'javascript:alert(1)' }).success,
+    ).toBe(false);
+    expect(projectUpdateSchema.safeParse({ githubUrl: '' }).success).toBe(true);
+    expect(
+      projectUpdateSchema.safeParse({ githubUrl: 'https://github.com/student/app' }).success,
+    ).toBe(true);
+  });
+
+  it('validates opportunity filters, coach action confirmations, preferences, and utils', () => {
+    expect(
+      opportunityMatchingRequestSchema.safeParse({
+        category: 'Internships',
+        careerCategory: 'Technology',
+        workMode: 'Remote',
+        skills: ['Python', 'SQL'],
+      }).success,
+    ).toBe(true);
+
+    expect(
+      confirmCoachActionSchema.safeParse({
+        sessionId: 'sess-1',
+        messageId: 'msg-1',
+        decision: 'confirmed',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      userPreferencesSchema.safeParse({
+        emailDeadlineReminders: false,
+        compactDashboard: true,
+      }).success,
+    ).toBe(true);
+
+    expect(proficiencyToScore('expert')).toBe(100);
+    expect(proficiencyToScore('unknown')).toBe(10);
+  });
+
+  it('provides valid curated career and opportunity catalogs with safe verification metadata', () => {
+    expect(CAREER_CATALOG.length).toBeGreaterThanOrEqual(19);
+    const categories = new Set(CAREER_CATALOG.map((c) => c.category));
+    expect(categories).toEqual(new Set(['Technology', 'Business', 'Other Fields']));
+
+    expect(CURATED_OPPORTUNITIES.length).toBeGreaterThanOrEqual(10);
+    for (const opp of CURATED_OPPORTUNITIES) {
+      expect(isSafeHttpUrl(opp.applicationLink)).toBe(true);
+      expect(['verified_official', 'sample_reference']).toContain(opp.verificationStatus);
+      expect(['Remote', 'Hybrid', 'Campus / On-site']).toContain(opp.workMode);
+    }
   });
 });

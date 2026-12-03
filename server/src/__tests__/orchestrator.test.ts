@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CURATED_OPPORTUNITIES } from '@careerpilot/shared';
 import type { GeminiClientPort, GeminiStructuredRequest } from '../ai/geminiClient.js';
+import { runCareerDiscoveryAgent } from '../ai/agents/careerDiscoveryAgent.js';
+import { runOpportunityDiscoveryAgent } from '../ai/agents/opportunityDiscoveryAgent.js';
 import { CentralOrchestrator, detectCoachSpecialistRoutes } from '../ai/orchestrator.js';
 import { store } from '../services/store.js';
 
@@ -310,5 +312,115 @@ describe('CentralOrchestrator & 6 Specialised Agents', () => {
     expect(summaryRes.summary.length).toBeGreaterThan(10);
     const mem = await store.getAgentMemory(uid);
     expect(mem?.weeklySummary).toBe(summaryRes.summary);
+  });
+
+  it('normalizes 0-1 fitScores, filters opportunities by workMode/skills without calling Gemini on empty matches, and rejects already resolved actions', async () => {
+    let aiCalls = 0;
+    const scaleClient: GeminiClientPort = {
+      async generateStructured<T>(): Promise<T> {
+        aiCalls += 1;
+        return {
+          recommendations: [
+            {
+              title: 'Data Analyst',
+              category: 'Technology',
+              fitScore: 0.87,
+              description: 'Transforms data into insights.',
+              reasoning: 'Strong quantitative overlap.',
+              requiredSkills: ['SQL', 'Excel'],
+              recommendedQualifications: ['Any Degree'],
+              learningRequirements: ['Window functions'],
+              careerOpportunities: ['Operations Analyst'],
+              suggestedProjects: ['KPI Dashboard'],
+              alternativePathways: ['Business Analyst'],
+              relevantIndustries: ['SaaS'],
+            },
+            {
+              title: 'Business Analyst',
+              category: 'Business',
+              fitScore: 76,
+              description: 'Bridges business stakeholders and data teams.',
+              reasoning: 'Good communication fit.',
+              requiredSkills: ['Requirements', 'SQL'],
+              recommendedQualifications: ['Management/CS'],
+              learningRequirements: ['BPMN'],
+              careerOpportunities: ['Consultant Analyst'],
+              suggestedProjects: ['CRM Funnel Study'],
+              alternativePathways: ['Product Manager'],
+              relevantIndustries: ['Consulting'],
+            },
+            {
+              title: 'Research',
+              category: 'Other Fields',
+              fitScore: 68,
+              description: 'Applies empirical evaluation methods.',
+              reasoning: 'Analytical background.',
+              requiredSkills: ['Research Design', 'Statistics'],
+              recommendedQualifications: ['B.Sc/B.Tech'],
+              learningRequirements: ['Experimental Methods'],
+              careerOpportunities: ['Research Assistant'],
+              suggestedProjects: ['Empirical Study'],
+              alternativePathways: ['Data Scientist'],
+              relevantIndustries: ['R&D'],
+            },
+          ],
+        } as unknown as T;
+      },
+    };
+
+    const normalized = await runCareerDiscoveryAgent(
+      scaleClient,
+      {
+        hasProfile: true,
+        summaryText: 'Student studying Finance and Python',
+        targetRole: 'Data Analyst',
+        skillsSummary: 'Python(intermediate)',
+        readinessEstimate: 50,
+        completedTasks: 0,
+        totalTasks: 0,
+        activeProjects: [],
+        recentRecommendations: [],
+      },
+      { focusQuery: 'Analytics roles', categoryFilter: 'All' },
+    );
+    expect(normalized[0].fitScore).toBe(87);
+    expect(normalized[1].fitScore).toBe(76);
+
+    const callsBeforeEmptyOpp = aiCalls;
+    const emptyOpps = await runOpportunityDiscoveryAgent(
+      scaleClient,
+      {
+        hasProfile: true,
+        summaryText: 'Student',
+        targetRole: 'Data Analyst',
+        skillsSummary: 'SQL',
+        readinessEstimate: 50,
+        completedTasks: 0,
+        totalTasks: 0,
+        activeProjects: [],
+        recentRecommendations: [],
+      },
+      CURATED_OPPORTUNITIES,
+      { workMode: 'Remote', skills: ['quantum-nonexistent-skill-xyz'] },
+    );
+    expect(emptyOpps).toEqual([]);
+    expect(aiCalls).toBe(callsBeforeEmptyOpp);
+
+    // Confirming an already-resolved coach action throws 400 ALREADY_RESOLVED
+    const orchestrator = new CentralOrchestrator(createMockGeminiClient());
+    const sess = await orchestrator.chatWithCoach(uid, { message: 'Should I switch roles?' });
+    const msgId = sess.messages[sess.messages.length - 1].id;
+    await orchestrator.confirmCoachAction(uid, {
+      sessionId: sess.id,
+      messageId: msgId,
+      decision: 'dismissed',
+    });
+    await expect(
+      orchestrator.confirmCoachAction(uid, {
+        sessionId: sess.id,
+        messageId: msgId,
+        decision: 'confirmed',
+      }),
+    ).rejects.toMatchObject({ statusCode: 400, code: 'ALREADY_RESOLVED' });
   });
 });

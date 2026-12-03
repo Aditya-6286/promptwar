@@ -1,20 +1,19 @@
 import { createApp } from './app.js';
-import { env } from './config/env.js';
+import { env, validateStartupEnv } from './config/env.js';
 import { isFirebaseAdminConfigured } from './config/firebase.js';
 
 const app = createApp();
 
-if (env.isProduction) {
-  if (!isFirebaseAdminConfigured()) {
-    console.warn(
-      '[CareerPilot AI] WARNING: Firebase Admin is not configured in production mode. Protected endpoints will return 503 until configured.',
-    );
+for (const warning of validateStartupEnv(env)) {
+  if (env.isProduction || !warning.includes('FIREBASE_PROJECT_ID')) {
+    console.warn(`[CareerPilot AI] CONFIG: ${warning}`);
   }
-  if (!env.geminiApiKey) {
-    console.warn(
-      '[CareerPilot AI] WARNING: GEMINI_API_KEY is not set in production mode. AI endpoints will return 503 until configured.',
-    );
-  }
+}
+
+if (env.isProduction && !isFirebaseAdminConfigured()) {
+  console.warn(
+    '[CareerPilot AI] WARNING: Firebase Admin is not configured in production mode. Protected endpoints will return 503 until configured.',
+  );
 }
 
 const server = app.listen(env.port, '0.0.0.0', () => {

@@ -17,6 +17,9 @@ const SignUpPage = React.lazy(() =>
 const LoginPage = React.lazy(() =>
   import('@/pages/LoginPage').then((m) => ({ default: m.LoginPage })),
 );
+const ResetPasswordPage = React.lazy(() =>
+  import('@/pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })),
+);
 const OnboardingPage = React.lazy(() =>
   import('@/pages/OnboardingPage').then((m) => ({ default: m.OnboardingPage })),
 );
@@ -85,6 +88,8 @@ export function App() {
                 <Route path="/" element={<LandingPage />} />
                 <Route path="/signup" element={<SignUpPage />} />
                 <Route path="/login" element={<LoginPage />} />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
+                <Route path="/forgot-password" element={<Navigate to="/reset-password" replace />} />
 
                 {/* Onboarding */}
                 <Route

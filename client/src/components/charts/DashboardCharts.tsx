@@ -63,8 +63,8 @@ export function SkillGapBarChart({
           <XAxis dataKey="skill" stroke="#94a3b8" fontSize={11} />
           <YAxis stroke="#94a3b8" fontSize={11} domain={[0, 100]} />
           <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
-          <Bar dataKey="Current" fill="#8b5cf6" radius={[6, 6, 0, 0]} />
-          <Bar dataKey="Target" fill="#38bdf8" radius={[6, 6, 0, 0]} />
+          <Bar dataKey="Current" fill="#8b5cf6" radius={[6, 6, 0, 0]} isAnimationActive={false} />
+          <Bar dataKey="Target" fill="#38bdf8" radius={[6, 6, 0, 0]} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -80,11 +80,12 @@ export function WeeklyProgressChart({ tasks }: { tasks: LearningTask[] }) {
     );
   }
 
-  const weeks = [1, 2, 3, 4].map((wk) => {
+  const maxWeek = Math.max(4, ...tasks.map((t) => t.week));
+  const weeks = Array.from({ length: maxWeek }, (_, i) => i + 1).map((wk) => {
     const wkTasks = tasks.filter((t) => t.week === wk);
     const done = wkTasks.filter((t) => t.completed).length;
     return {
-      week: `Week ${wk}`,
+      week: `W${wk}`,
       Completed: done,
       Remaining: Math.max(0, wkTasks.length - done),
     };
@@ -114,6 +115,7 @@ export function WeeklyProgressChart({ tasks }: { tasks: LearningTask[] }) {
             stroke="#a78bfa"
             fill="url(#completedGrad)"
             strokeWidth={2}
+            isAnimationActive={false}
           />
           <Area
             type="monotone"
@@ -121,6 +123,7 @@ export function WeeklyProgressChart({ tasks }: { tasks: LearningTask[] }) {
             stroke="#38bdf8"
             fill="url(#remainingGrad)"
             strokeWidth={2}
+            isAnimationActive={false}
           />
         </AreaChart>
       </ResponsiveContainer>
@@ -166,6 +169,7 @@ export function ApplicationStatusChart({
             innerRadius={45}
             outerRadius={72}
             paddingAngle={4}
+            isAnimationActive={false}
           >
             {data.map((entry, idx) => (
               <Cell key={entry.name} fill={PIE_COLORS[idx % PIE_COLORS.length]} />

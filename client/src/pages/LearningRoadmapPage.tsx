@@ -16,8 +16,8 @@ import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/Ca
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input, Select } from '@/components/ui/Input';
-import { Progress } from '@/components/ui/Progress';
-import { EmptyState, PageHeader } from '@/components/ui/StateViews';
+import { Progress, Skeleton } from '@/components/ui/Progress';
+import { EmptyState, ErrorState, PageHeader } from '@/components/ui/StateViews';
 
 export function LearningRoadmapPage() {
   const { profile } = useAuth();
@@ -31,21 +31,31 @@ export function LearningRoadmapPage() {
   const [durationDays, setDurationDays] = React.useState<30 | 90>(30);
   const [weekFilter, setWeekFilter] = React.useState<number | 'all'>('all');
   const [loading, setLoading] = React.useState(true);
+  const [loadError, setLoadError] = React.useState('');
   const [generating, setGenerating] = React.useState(false);
 
   React.useEffect(() => {
     if (profile?.targetCareerRole) setTargetRole(profile.targetCareerRole);
   }, [profile]);
 
-  React.useEffect(() => {
+  const loadRoadmap = React.useCallback(() => {
+    setLoading(true);
+    setLoadError('');
     api
       .getRoadmap()
       .then((res) => {
         setRoadmap(res.roadmap);
         setTasks(res.tasks);
       })
+      .catch((err) => {
+        setLoadError(err instanceof Error ? err.message : 'Failed to load learning roadmap');
+      })
       .finally(() => setLoading(false));
   }, []);
+
+  React.useEffect(() => {
+    loadRoadmap();
+  }, [loadRoadmap]);
 
   const handleGenerate = async (regenerate = false) => {
     if (!targetRole.trim()) return;
@@ -138,7 +148,19 @@ export function LearningRoadmapPage() {
         </div>
       </Card>
 
-      {!loading && !roadmap ? (
+      {loading ? (
+        <div className="space-y-4">
+          <Skeleton className="h-36 w-full" />
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Skeleton className="h-32" />
+            <Skeleton className="h-32" />
+            <Skeleton className="h-32" />
+            <Skeleton className="h-32" />
+          </div>
+        </div>
+      ) : loadError ? (
+        <ErrorState message={loadError} onRetry={loadRoadmap} />
+      ) : !roadmap ? (
         <EmptyState
           icon={<Map className="h-6 w-6" />}
           title="No Active Learning Roadmap"
@@ -257,7 +279,7 @@ export function LearningRoadmapPage() {
                     <a
                       href={task.resourceUrl}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="mt-2 inline-flex items-center gap-1 text-xs text-blue-400 hover:underline"
                     >
                       {task.resourceTitle}

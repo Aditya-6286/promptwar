@@ -58,6 +58,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     loadNotifications();
   }, [loadNotifications]);
 
+  React.useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileOpen]);
+
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   const handleMarkRead = async (id: string) => {
@@ -160,7 +169,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className="fixed inset-0 bg-black/70 backdrop-blur-sm"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 w-72 border-r border-slate-800 bg-[#080e20]">
+          <aside id="mobile-sidebar-nav" className="relative z-10 w-72 border-r border-slate-800 bg-[#080e20]">
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
@@ -183,6 +192,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               onClick={() => setMobileOpen(true)}
               className="rounded-lg border border-slate-800 p-2 text-slate-300 hover:bg-slate-800 lg:hidden cursor-pointer"
               aria-label="Open navigation"
+              aria-expanded={mobileOpen}
+              aria-controls="mobile-sidebar-nav"
             >
               <Menu className="h-5 w-5" />
             </button>

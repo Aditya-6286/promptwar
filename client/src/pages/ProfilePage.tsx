@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Save } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { AlertCircle, Save } from 'lucide-react';
 import type { StudentProfile } from '@careerpilot/shared';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -109,6 +110,20 @@ export function ProfilePage() {
         title="Professional Profile"
         subtitle="Keep your academic background, ambitions, and track record up to date for all AI agents."
       />
+
+      {!profile?.onboardingCompleted && (
+        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs text-amber-100 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+            <span>
+              Your profile has not been saved yet. Complete this form or launch the 3-step onboarding wizard to personalize all six AI agents.
+            </span>
+          </div>
+          <Link to="/onboarding" className="shrink-0 font-semibold text-amber-300 hover:underline">
+            Open Onboarding Wizard →
+          </Link>
+        </div>
+      )}
 
       <Card>
         <form onSubmit={handleSave} className="space-y-5">

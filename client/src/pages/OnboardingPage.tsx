@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, CheckCircle2, Plus, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Plus, Trash2 } from 'lucide-react';
 import type { ProficiencyLevel, SkillEntry, StudentProfile } from '@careerpilot/shared';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -40,6 +40,7 @@ export function OnboardingPage() {
 
   const [step, setStep] = React.useState(1);
   const [saving, setSaving] = React.useState(false);
+  const [saveError, setSaveError] = React.useState('');
 
   // Step 1: Personal & Academic
   const [name, setName] = React.useState(profile?.name || user?.displayName || '');
@@ -119,6 +120,7 @@ export function OnboardingPage() {
       return;
     }
 
+    setSaveError('');
     setSaving(true);
     try {
       const payload = {
@@ -154,10 +156,12 @@ export function OnboardingPage() {
       });
       navigate('/dashboard');
     } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Try again';
+      setSaveError(msg);
       pushToast({
         type: 'error',
         title: 'Could not save onboarding profile',
-        description: err instanceof Error ? err.message : 'Try again',
+        description: msg,
       });
     } finally {
       setSaving(false);
@@ -180,6 +184,18 @@ export function OnboardingPage() {
       </div>
 
       <Card className="p-6 sm:p-8">
+        {saveError && (
+          <div
+            role="alert"
+            className="mb-5 flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3.5 text-xs text-rose-200"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            <div>
+              <div className="font-semibold text-rose-100">Could not save onboarding profile</div>
+              <div className="mt-0.5">{saveError}</div>
+            </div>
+          </div>
+        )}
         {step === 1 && (
           <div className="space-y-4">
             <h2 className="text-lg font-semibold text-white">1. Personal & Academic Profile</h2>
@@ -324,11 +340,19 @@ export function OnboardingPage() {
               <Label>Existing Skills & Self-Assessed Proficiency</Label>
               <div className="mt-1 flex flex-col gap-2 sm:flex-row">
                 <Input
+                  aria-label="New skill name"
                   placeholder="Add a skill (e.g., Python, Excel, Figma, Financial Modeling)"
                   value={newSkillName}
                   onChange={(e) => setNewSkillName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addSkill();
+                    }
+                  }}
                 />
                 <Select
+                  aria-label="New skill proficiency"
                   className="sm:w-44"
                   value={newSkillLevel}
                   onChange={(e) => setNewSkillLevel(e.target.value as ProficiencyLevel)}

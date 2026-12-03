@@ -13,6 +13,7 @@ import type {
   ProjectItem,
   ProjectStatus,
 } from '@careerpilot/shared';
+import { isSafeHttpUrl } from '@careerpilot/shared/utils';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/lib/api';
@@ -20,7 +21,8 @@ import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/Ca
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input, Select } from '@/components/ui/Input';
-import { EmptyState, PageHeader } from '@/components/ui/StateViews';
+import { Skeleton } from '@/components/ui/Progress';
+import { EmptyState, ErrorState, PageHeader } from '@/components/ui/StateViews';
 
 type ProjectDraft = Omit<ProjectItem, 'id' | 'uid' | 'createdAt' | 'updatedAt'>;
 
@@ -34,6 +36,8 @@ export function ProjectLabPage() {
     profile?.targetCareerRole || 'Full Stack Developer',
   );
   const [difficulty, setDifficulty] = React.useState<DifficultyLevel>('Intermediate');
+  const [loading, setLoading] = React.useState(true);
+  const [loadError, setLoadError] = React.useState('');
   const [generating, setGenerating] = React.useState(false);
   const [repoInputs, setRepoInputs] = React.useState<Record<string, string>>({});
 
@@ -41,7 +45,9 @@ export function ProjectLabPage() {
     if (profile?.targetCareerRole) setTargetRole(profile.targetCareerRole);
   }, [profile]);
 
-  React.useEffect(() => {
+  const loadProjects = React.useCallback(() => {
+    setLoading(true);
+    setLoadError('');
     api
       .getProjects()
       .then((res) => {
@@ -52,8 +58,15 @@ export function ProjectLabPage() {
         }
         setRepoInputs(urls);
       })
-      .catch(() => {});
+      .catch((err) => {
+        setLoadError(err instanceof Error ? err.message : 'Failed to load projects');
+      })
+      .finally(() => setLoading(false));
   }, []);
+
+  React.useEffect(() => {
+    loadProjects();
+  }, [loadProjects]);
 
   const handleRecommend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,12 +118,24 @@ export function ProjectLabPage() {
   };
 
   const handleSaveRepo = async (project: ProjectItem) => {
+    const rawUrl = (repoInputs[project.id] || '').trim();
+    if (rawUrl && !isSafeHttpUrl(rawUrl)) {
+      pushToast({
+        type: 'error',
+        title: 'Invalid repository URL',
+        description: 'Enter a valid http:// or https:// URL (e.g., https://github.com/user/repo).',
+      });
+      return;
+    }
     try {
       const res = await api.updateProject(project.id, {
-        githubUrl: repoInputs[project.id] || '',
+        githubUrl: rawUrl,
       });
       setSavedProjects((prev) => prev.map((p) => (p.id === project.id ? res.project : p)));
-      pushToast({ type: 'success', title: 'Repository URL saved' });
+      pushToast({
+        type: 'success',
+        title: rawUrl ? 'Repository URL saved' : 'Repository URL cleared',
+      });
     } catch (err) {
       pushToast({ type: 'error', title: 'Failed to save link', description: String(err) });
     }
@@ -150,12 +175,14 @@ export function ProjectLabPage() {
       <Card>
         <form onSubmit={handleRecommend} className="flex flex-col gap-3 md:flex-row">
           <Input
+            aria-label="Target role for project recommendations"
             placeholder="Target Role (e.g., AI/ML Engineer, Product Manager, Data Analyst)"
             value={targetRole}
             onChange={(e) => setTargetRole(e.target.value)}
             className="flex-1"
           />
           <Select
+            aria-label="Project difficulty level"
             className="md:w-44"
             value={difficulty}
             onChange={(e) => setDifficulty(e.target.value as DifficultyLevel)}
@@ -216,7 +243,11 @@ export function ProjectLabPage() {
       {/* Saved Projects Tracker */}
       <div className="space-y-4">
         <h2 className="text-lg font-semibold text-white">Your Project Workspace</h2>
-        {savedProjects.length === 0 ? (
+        {loading ? (
+          <Skeleton className="h-56 w-full" />
+        ) : loadError ? (
+          <ErrorState message={loadError} onRetry={loadProjects} />
+        ) : savedProjects.length === 0 ? (
           <EmptyState
             icon={<FolderGit2 className="h-6 w-6" />}
             title="No Saved Projects Yet"
@@ -366,7 +397,7 @@ export function ProjectLabPage() {
                         <a
                           href={project.githubUrl}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="mt-2 inline-flex items-center gap-1 text-xs text-blue-400 hover:underline"
                         >
                           Open Repository

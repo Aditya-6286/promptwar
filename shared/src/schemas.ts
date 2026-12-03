@@ -1,4 +1,20 @@
 import { z } from 'zod';
+import { isSafeHttpUrl } from './utils.js';
+
+export const safeHttpUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine(isSafeHttpUrl, { message: 'Must be a valid http:// or https:// URL' });
+
+export const optionalSafeHttpUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((val) => val === '' || isSafeHttpUrl(val), {
+    message: 'Must be empty or a valid http:// or https:// URL',
+  })
+  .optional();
 
 export const proficiencyLevelSchema = z.enum([
   'none',
@@ -71,6 +87,7 @@ export const opportunityMatchingRequestSchema = z.object({
   category: z.string().trim().max(60).optional(),
   careerCategory: z.string().trim().max(60).optional(),
   location: z.string().trim().max(80).optional(),
+  workMode: z.enum(['All', 'Remote', 'Hybrid', 'Campus / On-site']).optional(),
   skills: z.array(z.string().trim().min(1)).max(20).optional(),
 });
 
@@ -106,13 +123,13 @@ export const projectCreateSchema = z.object({
   githubChecklist: z.array(z.string()).default([]),
   portfolioTips: z.array(z.string()).default([]),
   status: z.enum(['saved', 'in_progress', 'completed']).default('saved'),
-  githubUrl: z.string().trim().max(300).optional(),
+  githubUrl: optionalSafeHttpUrlSchema,
   isAiRecommended: z.boolean().default(true),
 });
 
 export const projectUpdateSchema = z.object({
   status: z.enum(['saved', 'in_progress', 'completed']).optional(),
-  githubUrl: z.string().trim().max(300).optional(),
+  githubUrl: optionalSafeHttpUrlSchema,
   implementationStages: z
     .array(
       z.object({
@@ -130,7 +147,7 @@ export const applicationCreateSchema = z.object({
   opportunityTitle: z.string().trim().min(1),
   organisation: z.string().trim().min(1),
   deadline: z.string().trim().min(1),
-  applicationLink: z.string().trim().url(),
+  applicationLink: safeHttpUrlSchema,
   status: z
     .enum(['saved', 'preparing', 'applied', 'interviewing', 'accepted', 'rejected'])
     .default('saved'),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { loadEnv, validateStartupEnv } from '../config/env.js';
 import { GeminiClient, sanitizeUntrustedInput } from '../ai/geminiClient.js';
 
 const sampleValidator = z.object({
@@ -65,6 +66,29 @@ describe('GeminiClient & prompt-injection guardrails', () => {
 
     expect(calls).toBe(2);
     expect(res.answer).toBe('Verified JSON');
+  });
+
+  it('fails fast with 429 AI_QUOTA_EXCEEDED without retrying daily quota exhaustion', async () => {
+    let calls = 0;
+    const quotaClient = new GeminiClient({
+      async generateContent() {
+        calls += 1;
+        throw new Error(
+          '{"error":{"code":429,"message":"Generate content requests per day limit exceeded on Free Tier. Please retry in 12h","status":"RESOURCE_EXHAUSTED"}}',
+        );
+      },
+    });
+
+    await expect(
+      quotaClient.generateStructured({
+        agentName: 'Quota Agent',
+        systemInstruction: 'Test',
+        prompt: 'Test',
+        jsonSchema: sampleSchema,
+        validator: sampleValidator,
+      }),
+    ).rejects.toMatchObject({ statusCode: 429, code: 'AI_QUOTA_EXCEEDED' });
+    expect(calls).toBe(1);
   });
 
   it('rejects empty responses, malformed JSON, and schema mismatches with 502', async () => {
@@ -137,5 +161,96 @@ describe('GeminiClient & prompt-injection guardrails', () => {
         timeoutMs: 25,
       }),
     ).rejects.toMatchObject({ statusCode: 504, code: 'AI_TIMEOUT' });
+  });
+
+  it('supports pre-aborted and mid-flight client cancellation with 499 REQUEST_CANCELLED', async () => {
+    const preAborted = new AbortController();
+    preAborted.abort();
+    const client = new GeminiClient({
+      async generateContent() {
+        throw new Error('Should not run');
+      },
+    });
+
+    await expect(
+      client.generateStructured({
+        agentName: 'Cancelled Agent',
+        systemInstruction: 'Test',
+        prompt: 'Test',
+        jsonSchema: sampleSchema,
+        validator: sampleValidator,
+        signal: preAborted.signal,
+      }),
+    ).rejects.toMatchObject({ statusCode: 499, code: 'REQUEST_CANCELLED' });
+
+    const inFlightController = new AbortController();
+    const hangingClient = new GeminiClient({
+      async generateContent({ config }) {
+        return new Promise((_resolve, reject) => {
+          config.abortSignal.addEventListener('abort', () => {
+            const err = new Error('Aborted');
+            err.name = 'AbortError';
+            reject(err);
+          });
+        });
+      },
+    });
+
+    setTimeout(() => inFlightController.abort(), 15);
+    await expect(
+      hangingClient.generateStructured({
+        agentName: 'InFlight Agent',
+        systemInstruction: 'Test',
+        prompt: 'Test',
+        jsonSchema: sampleSchema,
+        validator: sampleValidator,
+        signal: inFlightController.signal,
+        timeoutMs: 5000,
+      }),
+    ).rejects.toMatchObject({ statusCode: 499, code: 'REQUEST_CANCELLED' });
+  });
+
+  it('strips markdown JSON fences cleanly and validates startup env config', async () => {
+    const fencedClient = new GeminiClient({
+      async generateContent() {
+        return { text: '```json\n{"answer":"Clean JSON"}\n```' };
+      },
+    });
+    const res = await fencedClient.generateStructured({
+      agentName: 'Fence Agent',
+      systemInstruction: 'Test',
+      prompt: 'Test',
+      jsonSchema: sampleSchema,
+      validator: sampleValidator,
+    });
+    expect(res.answer).toBe('Clean JSON');
+
+    const base = loadEnv();
+    const warnings = validateStartupEnv({
+      ...base,
+      isProduction: true,
+      geminiApiKey: '',
+      geminiModel: '',
+      firebaseProjectId: '',
+      clientOrigins: [],
+    });
+    expect(warnings.some((w) => w.includes('GEMINI_API_KEY'))).toBe(true);
+    expect(warnings.some((w) => w.includes('GEMINI_MODEL'))).toBe(true);
+    expect(warnings.some((w) => w.includes('CLIENT_ORIGIN'))).toBe(true);
+
+    const prevEnv = process.env.NODE_ENV;
+    const prevOrigin = process.env.CLIENT_ORIGIN;
+    const prevDev = process.env.ALLOW_LOCAL_DEV_MODE;
+    process.env.NODE_ENV = 'production';
+    delete process.env.CLIENT_ORIGIN;
+    process.env.ALLOW_LOCAL_DEV_MODE = 'true';
+    const prodEnv = loadEnv();
+    expect(prodEnv.isProduction).toBe(true);
+    expect(prodEnv.clientOrigins).toEqual([]);
+    expect(prodEnv.allowLocalDevMode).toBe(false);
+    if (prevEnv !== undefined) process.env.NODE_ENV = prevEnv;
+    if (prevOrigin !== undefined) process.env.CLIENT_ORIGIN = prevOrigin;
+    if (prevDev !== undefined) process.env.ALLOW_LOCAL_DEV_MODE = prevDev;
+    else delete process.env.ALLOW_LOCAL_DEV_MODE;
   });
 });

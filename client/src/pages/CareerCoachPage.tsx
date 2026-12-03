@@ -27,9 +27,9 @@ const SUGGESTED_QUESTIONS = [
   'Which career is suitable for me?',
   'Am I ready for an internship?',
   'Recommend a project for my skill level.',
+  'How can I prepare for interviews in my target role?',
+  'How should I improve my resume right now?',
   'Create my weekly study plan.',
-  'How can I improve my profile?',
-  'What should I do next?',
 ];
 
 export function CareerCoachPage() {
@@ -42,6 +42,7 @@ export function CareerCoachPage() {
   const [sending, setSending] = React.useState(false);
   const [summarizing, setSummarizing] = React.useState(false);
   const [weeklySummary, setWeeklySummary] = React.useState<string>('');
+  const [coachError, setCoachError] = React.useState<string>('');
 
   React.useEffect(() => {
     api
@@ -56,6 +57,7 @@ export function CareerCoachPage() {
   const handleSend = async (promptText?: string) => {
     const text = (promptText ?? message).trim();
     if (!text || sending) return;
+    setCoachError('');
     setSending(true);
     if (!promptText) setMessage('');
 
@@ -70,10 +72,15 @@ export function CareerCoachPage() {
         return [res.session, ...rest];
       });
     } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'AI Career Coach is temporarily unavailable. Please try again shortly.';
+      setCoachError(msg);
       pushToast({
         type: 'error',
         title: 'AI Career Coach unavailable',
-        description: err instanceof Error ? err.message : 'Check GEMINI_API_KEY configuration.',
+        description: msg,
       });
     } finally {
       setSending(false);
@@ -377,18 +384,36 @@ export function CareerCoachPage() {
               e.preventDefault();
               handleSend();
             }}
-            className="mt-4 flex gap-2 border-t border-slate-800 pt-4"
+            className="mt-4 space-y-2 border-t border-slate-800 pt-4"
           >
-            <Input
-              placeholder="Ask your career coach anything based on your profile..."
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              disabled={sending}
-            />
-            <Button type="submit" loading={sending}>
-              <Send className="h-4 w-4" />
-              Send
-            </Button>
+            {coachError && (
+              <div
+                role="alert"
+                className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+              >
+                <span>{coachError}</span>
+                <button
+                  type="button"
+                  onClick={() => setCoachError('')}
+                  className="text-rose-300 hover:text-white cursor-pointer"
+                  aria-label="Dismiss error"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+            <div className="flex gap-2">
+              <Input
+                placeholder="Ask your career coach anything based on your profile..."
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                disabled={sending}
+              />
+              <Button type="submit" loading={sending}>
+                <Send className="h-4 w-4" />
+                Send
+              </Button>
+            </div>
           </form>
         </Card>
       </div>

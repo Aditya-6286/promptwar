@@ -28,8 +28,6 @@ const jsonSchema = {
   properties: {
     recommendations: {
       type: 'array',
-      minItems: 3,
-      maxItems: 6,
       items: {
         type: 'object',
         required: [
@@ -49,7 +47,7 @@ const jsonSchema = {
         properties: {
           title: { type: 'string' },
           category: { type: 'string', enum: ['Technology', 'Business', 'Other Fields'] },
-          fitScore: { type: 'number', minimum: 0, maximum: 100 },
+          fitScore: { type: 'number' },
           description: { type: 'string' },
           reasoning: { type: 'string' },
           requiredSkills: { type: 'array', items: { type: 'string' } },
@@ -69,18 +67,20 @@ export async function runCareerDiscoveryAgent(
   client: GeminiClientPort,
   context: CompactStudentContext,
   input: { focusQuery?: string; categoryFilter?: string },
+  signal?: AbortSignal,
 ): Promise<CareerRecommendation[]> {
   const safeQuery = input.focusQuery
     ? sanitizeUntrustedInput(input.focusQuery, 300)
     : 'Recommend best-fit career paths based on my background and interests';
+  const safeCategory = sanitizeUntrustedInput(input.categoryFilter || 'All', 40) || 'All';
   const prompt = [
     'STUDENT CONTEXT:',
     context.summaryText,
     '',
     `<student_input>FOCUS QUERY: ${safeQuery}</student_input>`,
-    `CATEGORY FILTER: ${input.categoryFilter || 'All'}`,
+    `CATEGORY FILTER: ${safeCategory}`,
     '',
-    'Return 4 personalized career recommendations (respecting the category filter if not All) covering Technology, Business, or Other Fields as appropriate. Provide clear, honest reasoning grounded in the student academic degree, skills, and ambitions.',
+    'Return 4 personalized career recommendations (respecting the category filter if not All) covering Technology, Business, or Other Fields as appropriate. Provide fitScore as an integer percentage from 0 to 100 (for example 88, NOT 0.88), and clear, honest reasoning grounded in the student academic degree, skills, and ambitions.',
   ].join('\n');
 
   const result = await client.generateStructured({
@@ -90,11 +90,19 @@ export async function runCareerDiscoveryAgent(
     prompt,
     jsonSchema,
     validator: outputValidator,
+    signal,
   });
 
-  return result.recommendations.map((rec, idx) => ({
-    ...rec,
-    id: `ai-career-${Date.now()}-${idx}`,
-    isAiEstimate: true,
-  }));
+  return result.recommendations.map((rec, idx) => {
+    const normalizedScore =
+      rec.fitScore > 0 && rec.fitScore <= 1
+        ? Math.round(rec.fitScore * 100)
+        : Math.round(rec.fitScore);
+    return {
+      ...rec,
+      fitScore: Math.max(0, Math.min(100, normalizedScore)),
+      id: `ai-career-${Date.now()}-${idx}`,
+      isAiEstimate: true,
+    };
+  });
 }

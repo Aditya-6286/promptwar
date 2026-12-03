@@ -82,6 +82,15 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     },
   });
 
+  const contentType = res.headers.get('content-type') || '';
+  if (res.ok && contentType.includes('text/html')) {
+    throw new ApiError(
+      'API returned HTML instead of JSON. Verify VITE_API_BASE_URL points to your deployed backend.',
+      502,
+      'INVALID_API_RESPONSE',
+    );
+  }
+
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new ApiError(
@@ -203,6 +212,7 @@ export const api = {
     category?: string;
     careerCategory?: string;
     location?: string;
+    workMode?: string;
     skills?: string[];
   }) =>
     request<{ opportunities: OpportunityRecord[] }>('/api/ai/opportunity-matching', {

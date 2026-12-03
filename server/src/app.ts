@@ -36,6 +36,7 @@ export function createApp() {
     helmet({
       contentSecurityPolicy: false,
       crossOriginEmbedderPolicy: false,
+      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
     }),
   );
 
@@ -51,7 +52,7 @@ export function createApp() {
           callback(null, true);
           return;
         }
-        if (!env.isProduction && origin.startsWith('http://localhost:')) {
+        if (!env.isProduction && (origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:'))) {
           callback(null, true);
           return;
         }
@@ -126,6 +127,14 @@ export function createApp() {
     );
     app.get(/^(?!\/api).*/, (_req, res) => {
       res.sendFile(path.join(clientDistPath, 'index.html'));
+    });
+  } else {
+    app.get('/', (_req, res) => {
+      res.json({
+        service: 'careerpilot-ai-api',
+        status: 'ok',
+        health: '/api/health',
+      });
     });
   }
 

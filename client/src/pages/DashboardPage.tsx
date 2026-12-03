@@ -188,7 +188,7 @@ export function DashboardPage() {
 
         <Card>
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>30-Day Roadmap</span>
+            <span>{roadmap?.totalDays || 30}-Day Roadmap</span>
             <Flame className="h-4 w-4 text-amber-400" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
@@ -243,7 +243,9 @@ export function DashboardPage() {
           <CardHeader>
             <div>
               <CardTitle>Weekly Learning Velocity</CardTitle>
-              <CardDescription>Completed vs remaining tasks across your 4-week plan</CardDescription>
+              <CardDescription>
+                Completed vs remaining tasks across your {roadmap?.totalDays === 90 ? '12' : '4'}-week plan
+              </CardDescription>
             </div>
             <Link to="/roadmap">
               <Button variant="ghost" size="sm">
@@ -265,7 +267,7 @@ export function DashboardPage() {
             </div>
             <Link to="/roadmap">
               <Button variant="outline" size="sm">
-                All 30 Days
+                All {roadmap?.totalDays || 30} Days
               </Button>
             </Link>
           </CardHeader>
@@ -396,7 +398,7 @@ export function DashboardPage() {
                 <a
                   href={opp.applicationLink}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="text-violet-400 hover:underline"
                 >
                   Official Link →

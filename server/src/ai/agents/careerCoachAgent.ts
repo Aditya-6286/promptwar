@@ -58,7 +58,6 @@ const jsonSchema = {
     },
     proposedAction: {
       type: 'object',
-      nullable: true,
       required: ['type', 'label', 'description', 'value'],
       properties: {
         type: { type: 'string', enum: ['update_target_role', 'add_skill'] },
@@ -80,6 +79,7 @@ export async function runCareerCoachAgent(
   recentMessages: ChatMessage[],
   userMessage: string,
   specialistSummary?: string,
+  signal?: AbortSignal,
 ): Promise<{
   reply: string;
   agentsConsulted: AgentName[];
@@ -90,7 +90,7 @@ export async function runCareerCoachAgent(
     recentMessages.length > 0
       ? recentMessages
           .slice(-6)
-          .map((m) => `${m.role.toUpperCase()}: ${m.content}`)
+          .map((m) => `${m.role.toUpperCase()}: ${sanitizeUntrustedInput(m.content, 1200)}`)
           .join('\n')
       : 'No prior messages in this session.';
 
@@ -104,16 +104,17 @@ export async function runCareerCoachAgent(
     '',
     `<student_input>STUDENT QUESTION: ${sanitizeUntrustedInput(userMessage, 1500)}</student_input>`,
     '',
-    'Respond helpfully and concisely using ONLY facts from the student context. Do NOT claim you modified the student profile or saved applications—if a profile change (like updating targetCareerRole or adding a skill) would help, return it in proposedAction so the student can explicitly confirm it first.',
+    'Respond helpfully and concisely using ONLY facts from the student context. Support concept explanations, interview preparation, resume improvement, career planning, and weekly progress reviews. Do NOT claim you modified the student profile or saved applications—if a profile change (like updating targetCareerRole or adding a skill) would help, return it in proposedAction so the student can explicitly confirm it first.',
   ].join('\n');
 
   const result = await client.generateStructured({
     agentName: 'Personal Career Coach Agent',
     systemInstruction:
-      'You are CareerPilot Personal Career Coach Agent. Coordinate guidance across career discovery, skill gaps, roadmaps, projects, and opportunities using the student saved profile and progress. Never fabricate achievements, never invent active opportunities, and never claim a profile mutation happened unless confirmed.',
+      'You are CareerPilot Personal Career Coach Agent. Coordinate guidance across career discovery, skill gaps, roadmaps, projects, interview preparation, resume improvement, and opportunities using the student saved profile and progress. Never fabricate achievements, never invent active opportunities, and never claim a profile mutation happened unless confirmed.',
     prompt,
     jsonSchema,
     validator: outputValidator,
+    signal,
   });
 
   let proposedAction: ProposedCoachAction | undefined;

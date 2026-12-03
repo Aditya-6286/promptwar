@@ -157,6 +157,10 @@ studentRouter.patch(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const project = await store.updateProject(req.user!.uid, String(req.params.id), req.body);
+      const all = await store.listProjects(req.user!.uid);
+      await store.updateAgentMemory(req.user!.uid, {
+        activeProjectTitles: all.filter((p) => p.status !== 'completed').map((p) => p.title),
+      });
       res.json({ project });
     } catch (err) {
       next(err);
@@ -167,6 +171,10 @@ studentRouter.patch(
 studentRouter.delete('/projects/:id', async (req: AuthenticatedRequest, res, next) => {
   try {
     await store.deleteProject(req.user!.uid, String(req.params.id));
+    const all = await store.listProjects(req.user!.uid);
+    await store.updateAgentMemory(req.user!.uid, {
+      activeProjectTitles: all.filter((p) => p.status !== 'completed').map((p) => p.title),
+    });
     res.json({ ok: true });
   } catch (err) {
     next(err);

@@ -163,11 +163,19 @@ export function SkillGapPage() {
 
             <div className="flex gap-2">
               <Input
+                aria-label="Add skill name"
                 placeholder="Add skill (SQL, Figma, Excel...)"
                 value={newSkill}
                 onChange={(e) => setNewSkill(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddSkill();
+                  }
+                }}
               />
               <Select
+                aria-label="New skill level"
                 className="w-36"
                 value={newLevel}
                 onChange={(e) => setNewLevel(e.target.value as ProficiencyLevel)}
@@ -177,13 +185,23 @@ export function SkillGapPage() {
                 <option value="advanced">Advanced</option>
                 <option value="expert">Expert</option>
               </Select>
-              <Button type="button" variant="secondary" onClick={handleAddSkill}>
+              <Button
+                type="button"
+                variant="secondary"
+                aria-label="Add skill"
+                onClick={handleAddSkill}
+              >
                 <Plus className="h-4 w-4" />
               </Button>
             </div>
 
             <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
-              {skills.map((s, idx) => (
+              {skills.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-slate-800 p-4 text-center text-xs text-slate-500">
+                  No skills recorded yet. Add your first skill above.
+                </p>
+              ) : (
+                skills.map((s, idx) => (
                 <div
                   key={s.name}
                   className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-2"
@@ -191,6 +209,7 @@ export function SkillGapPage() {
                   <span className="truncate text-sm font-medium text-white">{s.name}</span>
                   <div className="flex items-center gap-2">
                     <Select
+                      aria-label={`Proficiency for ${s.name}`}
                       className="h-8 w-32 py-1 text-xs"
                       value={s.level}
                       onChange={(e) =>
@@ -213,7 +232,8 @@ export function SkillGapPage() {
                     </button>
                   </div>
                 </div>
-              ))}
+                ))
+              )}
             </div>
 
             <Button

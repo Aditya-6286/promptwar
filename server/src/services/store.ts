@@ -178,10 +178,12 @@ export const store = {
     const snap = await db
       .collection('career_paths')
       .where('uid', '==', uid)
-      .orderBy('createdAt', 'desc')
-      .limit(25)
+      .limit(100)
       .get();
-    return snap.docs.map((d) => d.data() as CareerRecommendation);
+    return snap.docs
+      .map((d) => d.data() as CareerRecommendation)
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+      .slice(0, 25);
   },
 
   // 4. skill_assessments
@@ -215,10 +217,12 @@ export const store = {
     const snap = await db
       .collection('skill_assessments')
       .where('uid', '==', uid)
-      .orderBy('createdAt', 'desc')
-      .limit(10)
+      .limit(50)
       .get();
-    return snap.docs.map((d) => d.data() as SkillAssessmentReport);
+    return snap.docs
+      .map((d) => d.data() as SkillAssessmentReport)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, 10);
   },
 
   // 5 & 6. roadmaps + learning_tasks
@@ -287,18 +291,22 @@ export const store = {
     const rSnap = await db
       .collection('roadmaps')
       .where('uid', '==', uid)
-      .orderBy('updatedAt', 'desc')
-      .limit(1)
+      .limit(25)
       .get();
     if (rSnap.empty) return { roadmap: null, tasks: [] };
-    const roadmap = rSnap.docs[0].data() as LearningRoadmap;
+    const roadmaps = rSnap.docs
+      .map((d) => d.data() as LearningRoadmap)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const roadmap = roadmaps[0];
     const tSnap = await db
       .collection('learning_tasks')
-      .where('uid', '==', uid)
       .where('roadmapId', '==', roadmap.id)
-      .orderBy('day', 'asc')
+      .limit(120)
       .get();
-    const tasks = tSnap.docs.map((d) => d.data() as LearningTask);
+    const tasks = tSnap.docs
+      .map((d) => d.data() as LearningTask)
+      .filter((t) => t.uid === uid && t.roadmapId === roadmap.id)
+      .sort((a, b) => a.day - b.day);
     return { roadmap, tasks };
   },
 
@@ -352,7 +360,7 @@ export const store = {
     }
     const existing = taskSnap.data() as LearningTask;
     if (existing.uid !== uid) {
-      throw new AppError('Access denied', 403, 'FORBIDDEN');
+      throw new AppError('Learning task not found', 404, 'NOT_FOUND');
     }
 
     const updatedTask: LearningTask = {
@@ -365,16 +373,16 @@ export const store = {
     const roadmapRef = db.collection('roadmaps').doc(existing.roadmapId);
     const roadmapSnap = await roadmapRef.get();
     let updatedRoadmap: LearningRoadmap | null = null;
-    if (roadmapSnap.exists) {
+    if (roadmapSnap.exists && (roadmapSnap.data() as LearningRoadmap).uid === uid) {
       const roadmap = roadmapSnap.data() as LearningRoadmap;
       const tasksSnap = await db
         .collection('learning_tasks')
-        .where('uid', '==', uid)
         .where('roadmapId', '==', roadmap.id)
+        .limit(120)
         .get();
-      const completedCount = tasksSnap.docs.filter(
-        (d) => (d.data() as LearningTask).completed,
-      ).length;
+      const completedCount = tasksSnap.docs
+        .map((d) => d.data() as LearningTask)
+        .filter((t) => t.uid === uid && t.roadmapId === roadmap.id && t.completed).length;
       const todayStr = now.slice(0, 10);
       const streakDays =
         completed && roadmap.lastActivityDate !== todayStr
@@ -404,10 +412,11 @@ export const store = {
     const snap = await db
       .collection('projects')
       .where('uid', '==', uid)
-      .orderBy('updatedAt', 'desc')
       .limit(100)
       .get();
-    return snap.docs.map((d) => d.data() as ProjectItem);
+    return snap.docs
+      .map((d) => d.data() as ProjectItem)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   },
 
   async createProject(
@@ -479,8 +488,19 @@ export const store = {
 
   // 8. opportunities
   async listOpportunities(): Promise<OpportunityRecord[]> {
+    const inferWorkMode = (opp: OpportunityRecord): OpportunityRecord => {
+      if (opp.workMode) return opp;
+      const loc = (opp.location || '').toLowerCase();
+      const workMode: OpportunityRecord['workMode'] = loc.includes('hybrid')
+        ? 'Hybrid'
+        : loc.includes('campus') || loc.includes('regional')
+          ? 'Campus / On-site'
+          : 'Remote';
+      return { ...opp, workMode };
+    };
+
     if (useMemoryFallback()) {
-      return [...memory.opportunities.values()];
+      return [...memory.opportunities.values()].map(inferWorkMode);
     }
     const db = getFirestoreDb()!;
     const snap = await db.collection('opportunities').get();
@@ -493,7 +513,7 @@ export const store = {
       await batch.commit();
       return CURATED_OPPORTUNITIES;
     }
-    return snap.docs.map((d) => d.data() as OpportunityRecord);
+    return snap.docs.map((d) => inferWorkMode(d.data() as OpportunityRecord));
   },
 
   // 9. applications
@@ -507,10 +527,11 @@ export const store = {
     const snap = await db
       .collection('applications')
       .where('uid', '==', uid)
-      .orderBy('updatedAt', 'desc')
       .limit(100)
       .get();
-    return snap.docs.map((d) => d.data() as OpportunityApplication);
+    return snap.docs
+      .map((d) => d.data() as OpportunityApplication)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   },
 
   async saveApplication(
@@ -653,10 +674,12 @@ export const store = {
     const snap = await db
       .collection('chat_history')
       .where('uid', '==', uid)
-      .orderBy('updatedAt', 'desc')
-      .limit(15)
+      .limit(50)
       .get();
-    return snap.docs.map((d) => d.data() as ChatSession);
+    return snap.docs
+      .map((d) => d.data() as ChatSession)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .slice(0, 15);
   },
 
   async getChatSession(uid: string, sessionId: string): Promise<ChatSession | null> {
@@ -710,10 +733,12 @@ export const store = {
     const snap = await db
       .collection('notifications')
       .where('uid', '==', uid)
-      .orderBy('createdAt', 'desc')
-      .limit(20)
+      .limit(50)
       .get();
-    return snap.docs.map((d) => d.data() as NotificationItem);
+    return snap.docs
+      .map((d) => d.data() as NotificationItem)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, 20);
   },
 
   async createNotification(
@@ -765,8 +790,7 @@ export const store = {
     const snap = await db
       .collection('notifications')
       .where('uid', '==', uid)
-      .orderBy('createdAt', 'desc')
-      .limit(30)
+      .limit(50)
       .get();
     const unreadDocs = snap.docs.filter((doc) => !(doc.data() as NotificationItem).read);
     if (unreadDocs.length === 0) return;

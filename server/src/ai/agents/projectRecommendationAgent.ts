@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { DifficultyLevel, ProjectItem } from '@careerpilot/shared';
-import type { GeminiClientPort } from '../geminiClient.js';
+import { sanitizeUntrustedInput, type GeminiClientPort } from '../geminiClient.js';
 import type { CompactStudentContext } from '../contextBuilder.js';
 
 const stageSchema = z.object({
@@ -33,8 +33,6 @@ const jsonSchema = {
   properties: {
     projects: {
       type: 'array',
-      minItems: 2,
-      maxItems: 4,
       items: {
         type: 'object',
         required: [
@@ -83,14 +81,21 @@ export async function runProjectRecommendationAgent(
   client: GeminiClientPort,
   context: CompactStudentContext,
   input: { targetRole: string; difficulty: DifficultyLevel; preferredStack?: string[] },
+  signal?: AbortSignal,
 ): Promise<Array<Omit<ProjectItem, 'id' | 'uid' | 'createdAt' | 'updatedAt'>>> {
+  const safeRole = sanitizeUntrustedInput(input.targetRole, 120);
+  const safeStack = input.preferredStack
+    ?.map((s) => sanitizeUntrustedInput(s, 60))
+    .filter(Boolean)
+    .join(', ');
+
   const prompt = [
     'STUDENT CONTEXT:',
     context.summaryText,
     '',
-    `TARGET ROLE: ${input.targetRole}`,
+    `<student_input>TARGET ROLE: ${safeRole}</student_input>`,
     `REQUESTED DIFFICULTY: ${input.difficulty}`,
-    `PREFERRED TOOLS/STACK: ${input.preferredStack?.join(', ') || 'Best industry-aligned tools for target role'}`,
+    `<student_input>PREFERRED TOOLS/STACK: ${safeStack || 'Best industry-aligned tools for target role'}</student_input>`,
     '',
     'Recommend 3 practical, portfolio-worthy projects (note: for non-software roles such as Business, Marketing, Finance, Design, or Research, recommend authentic applied domain projects and documentation checklists rather than forcing web apps). Include clear problem statements, architecture/methodology overview, implementation stages, and GitHub/portfolio documentation checklists.',
   ].join('\n');
@@ -102,6 +107,7 @@ export async function runProjectRecommendationAgent(
     prompt,
     jsonSchema,
     validator: outputValidator,
+    signal,
   });
 
   return result.projects.map((p) => ({

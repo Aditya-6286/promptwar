@@ -344,6 +344,7 @@ export const CURATED_OPPORTUNITIES: OpportunityRecord[] = [
     organisation: 'Google Open Source',
     category: 'Fellowships',
     careerCategory: 'Technology',
+    workMode: 'Remote',
     description:
       'Global online program focused on bringing new contributors into open-source software development under mentorship.',
     eligibility: 'Students (18+) and beginner open-source contributors globally',
@@ -361,6 +362,7 @@ export const CURATED_OPPORTUNITIES: OpportunityRecord[] = [
     organisation: 'Major League Hacking',
     category: 'Fellowships',
     careerCategory: 'Technology',
+    workMode: 'Remote',
     description:
       '12-week remote internship-alternative where students collaborate on real open-source and production software engineering projects.',
     eligibility: 'Enrolled university students and recent graduates',
@@ -378,6 +380,7 @@ export const CURATED_OPPORTUNITIES: OpportunityRecord[] = [
     organisation: 'GitHub Education',
     category: 'Industry Programmes',
     careerCategory: 'Technology',
+    workMode: 'Hybrid',
     description:
       'Student leadership training program helping university students build technical communities, workshops, and hackathons.',
     eligibility: 'University students 18+ verified with GitHub Student Developer Pack',
@@ -395,6 +398,7 @@ export const CURATED_OPPORTUNITIES: OpportunityRecord[] = [
     organisation: 'Kaggle (Google)',
     category: 'Coding Competitions',
     careerCategory: 'Technology',
+    workMode: 'Remote',
     description:
       'Continuous machine learning and data science competitions with real datasets, notebooks, and global leaderboards.',
     eligibility: 'Open to students, researchers, and aspiring data scientists',
@@ -412,6 +416,7 @@ export const CURATED_OPPORTUNITIES: OpportunityRecord[] = [
     organisation: 'Microsoft',
     category: 'Hackathons',
     careerCategory: 'Technology',
+    workMode: 'Hybrid',
     description:
       'Global student technology competition challenging teams to build impactful AI and cloud startups.',
     eligibility: 'Students 18+ enrolled at an accredited educational institution',
@@ -429,6 +434,7 @@ export const CURATED_OPPORTUNITIES: OpportunityRecord[] = [
     organisation: 'Google',
     category: 'Internships',
     careerCategory: 'Technology',
+    workMode: 'Campus / On-site',
     description:
       'Official Google careers portal listing verified regional student internships, STEP programmes, and new-grad roles.',
     eligibility: 'Undergraduate & postgraduate students pursuing relevant degrees',
@@ -446,6 +452,7 @@ export const CURATED_OPPORTUNITIES: OpportunityRecord[] = [
     organisation: 'McKinsey & Company',
     category: 'Workshops',
     careerCategory: 'Business',
+    workMode: 'Remote',
     description:
       'Free digital learning journey developing practical problem-solving, communication, and adaptability skills for early-career talent.',
     eligibility: 'Early-career professionals and final-year students in eligible regions',
@@ -463,6 +470,7 @@ export const CURATED_OPPORTUNITIES: OpportunityRecord[] = [
     organisation: 'Hult Prize Foundation',
     category: 'Buildathons',
     careerCategory: 'Other Fields',
+    workMode: 'Campus / On-site',
     description:
       'Global student social entrepreneurship competition empowering university teams to launch impact-driven ventures.',
     eligibility: 'Enrolled college and university students worldwide (teams of 2–4)',
@@ -480,6 +488,7 @@ export const CURATED_OPPORTUNITIES: OpportunityRecord[] = [
     organisation: 'Adobe',
     category: 'Conferences',
     careerCategory: 'Other Fields',
+    workMode: 'Hybrid',
     description:
       'Design workshops, student creative challenges, and Adobe MAX sessions for aspiring UI/UX and visual designers.',
     eligibility: 'Students in Design, Arts, HCI, and related disciplines',
@@ -497,6 +506,7 @@ export const CURATED_OPPORTUNITIES: OpportunityRecord[] = [
     organisation: 'CareerPilot Reference Catalog (Sample Record)',
     category: 'Scholarships',
     careerCategory: 'Business',
+    workMode: 'Hybrid',
     description:
       'Reference example showing how scholarship & APM cohorts are structured with eligibility, skill tags, and deadline reminders.',
     eligibility: 'Sample reference — Undergraduate & MBA students interested in Product/Business',

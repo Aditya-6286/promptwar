@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { LearningRoadmap, LearningTask } from '@careerpilot/shared';
+import { isSafeHttpUrl, type LearningRoadmap, type LearningTask } from '@careerpilot/shared';
 import { sanitizeUntrustedInput, type GeminiClientPort } from '../geminiClient.js';
 import type { CompactStudentContext } from '../contextBuilder.js';
 
@@ -24,8 +24,8 @@ const taskSchema = z.object({
 const phaseOutputValidator = z.object({
   title: z.string().min(5),
   overview: z.string().min(10),
-  weeklyMilestones: z.array(milestoneSchema).length(4),
-  tasks: z.array(taskSchema).length(30),
+  weeklyMilestones: z.array(milestoneSchema).min(4).max(4),
+  tasks: z.array(taskSchema).min(25).max(32),
 });
 
 const jsonSchema = {
@@ -36,13 +36,11 @@ const jsonSchema = {
     overview: { type: 'string' },
     weeklyMilestones: {
       type: 'array',
-      minItems: 4,
-      maxItems: 4,
       items: {
         type: 'object',
         required: ['week', 'title', 'goal', 'deliverable'],
         properties: {
-          week: { type: 'number' },
+          week: { type: 'integer' },
           title: { type: 'string' },
           goal: { type: 'string' },
           deliverable: { type: 'string' },
@@ -51,8 +49,6 @@ const jsonSchema = {
     },
     tasks: {
       type: 'array',
-      minItems: 30,
-      maxItems: 30,
       items: {
         type: 'object',
         required: [
@@ -66,14 +62,14 @@ const jsonSchema = {
           'estimatedMinutes',
         ],
         properties: {
-          day: { type: 'number' },
-          week: { type: 'number' },
+          day: { type: 'integer' },
+          week: { type: 'integer' },
           topic: { type: 'string' },
           objective: { type: 'string' },
           description: { type: 'string' },
           resourceTitle: { type: 'string' },
           resourceUrl: { type: 'string' },
-          estimatedMinutes: { type: 'number' },
+          estimatedMinutes: { type: 'integer' },
         },
       },
     },
@@ -89,6 +85,7 @@ async function generate30DayBlock(
     dailyBudget: number;
     phaseNumber: number;
     totalPhases: number;
+    signal?: AbortSignal;
   },
 ) {
   const startDay = (params.phaseNumber - 1) * 30 + 1;
@@ -124,7 +121,8 @@ async function generate30DayBlock(
     prompt,
     jsonSchema,
     validator: phaseOutputValidator,
-    maxOutputTokens: 8192,
+    maxOutputTokens: 16384,
+    signal: params.signal,
   });
 
   // Normalize sequential day and week numbering regardless of model numbering drift
@@ -135,11 +133,27 @@ async function generate30DayBlock(
 
   const normalizedTasks = [...block.tasks]
     .sort((a, b) => a.day - b.day)
+    .slice(0, 30)
     .map((t, idx) => ({
       ...t,
+      resourceUrl: isSafeHttpUrl(t.resourceUrl)
+        ? t.resourceUrl
+        : 'https://www.freecodecamp.org/learn/',
       day: startDay + idx,
       week: startWeek + Math.min(3, Math.floor(idx / 7)),
     }));
+
+  while (normalizedTasks.length < 30 && normalizedTasks.length > 0) {
+    const idx = normalizedTasks.length;
+    const prev = normalizedTasks[idx - 1];
+    normalizedTasks.push({
+      ...prev,
+      day: startDay + idx,
+      week: startWeek + Math.min(3, Math.floor(idx / 7)),
+      topic: `${prev.topic} (Review & Practice)`,
+      objective: `Consolidate and apply: ${prev.objective}`,
+    });
+  }
 
   return {
     title: block.title,
@@ -158,6 +172,7 @@ export async function runLearningRoadmapAgent(
     focusAreas?: string[];
     availableHoursPerWeek?: number;
   },
+  signal?: AbortSignal,
 ): Promise<{
   roadmap: Omit<
     LearningRoadmap,
@@ -181,6 +196,7 @@ export async function runLearningRoadmapAgent(
         dailyBudget,
         phaseNumber: idx + 1,
         totalPhases,
+        signal,
       }),
     ),
   );
