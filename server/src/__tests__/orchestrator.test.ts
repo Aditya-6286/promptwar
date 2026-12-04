@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CURATED_OPPORTUNITIES } from '@careerpilot/shared';
 import type { GeminiClientPort, GeminiStructuredRequest } from '../ai/geminiClient.js';
 import { runCareerDiscoveryAgent } from '../ai/agents/careerDiscoveryAgent.js';
+import { runLearningRoadmapAgent } from '../ai/agents/learningRoadmapAgent.js';
 import { runOpportunityDiscoveryAgent } from '../ai/agents/opportunityDiscoveryAgent.js';
 import { CentralOrchestrator, detectCoachSpecialistRoutes } from '../ai/orchestrator.js';
 import { store } from '../services/store.js';
@@ -422,5 +423,65 @@ describe('CentralOrchestrator & 6 Specialised Agents', () => {
         decision: 'confirmed',
       }),
     ).rejects.toMatchObject({ statusCode: 400, code: 'ALREADY_RESOLVED' });
+  });
+
+  it('sanitizes unsafe resource URLs, pads partial roadmap blocks to 30 days, and requires profile for confirmed mutations', async () => {
+    const partialRoadmapClient: GeminiClientPort = {
+      async generateStructured<T>(): Promise<T> {
+        return {
+          title: 'Compact 30-Day Plan',
+          overview: 'Tests URL sanitization and 30-day normalization.',
+          weeklyMilestones: [
+            { week: 1, title: 'W1', goal: 'Basics', deliverable: 'Notes' },
+            { week: 2, title: 'W2', goal: 'Practice', deliverable: 'Repo' },
+            { week: 3, title: 'W3', goal: 'Build', deliverable: 'Project' },
+            { week: 4, title: 'W4', goal: 'Review', deliverable: 'Demo' },
+          ],
+          tasks: Array.from({ length: 26 }, (_, idx) => ({
+            day: idx + 1,
+            week: Math.min(4, Math.ceil((idx + 1) / 7)),
+            topic: `Topic ${idx + 1}`,
+            objective: `Objective ${idx + 1}`,
+            description: `Study task description number ${idx + 1}.`,
+            resourceTitle: 'Reference',
+            resourceUrl: idx === 0 ? 'ftp://unsafe.example.com/bad' : 'https://docs.python.org/3/',
+            estimatedMinutes: 45,
+          })),
+        } as unknown as T;
+      },
+    };
+
+    const roadmapRes = await runLearningRoadmapAgent(
+      partialRoadmapClient,
+      {
+        hasProfile: true,
+        summaryText: 'Student',
+        targetRole: 'Python Developer',
+        skillsSummary: 'Python(beginner)',
+        readinessEstimate: 40,
+        completedTasks: 0,
+        totalTasks: 0,
+        activeProjects: [],
+        recentRecommendations: [],
+      },
+      { targetRole: 'Python Developer', durationDays: 30 },
+    );
+
+    expect(roadmapRes.tasks).toHaveLength(30);
+    expect(roadmapRes.tasks[0].resourceUrl).toBe('https://www.freecodecamp.org/learn/');
+    expect(roadmapRes.tasks[29].day).toBe(30);
+
+    // Confirming coach action on a user without a profile rejects with 400 PROFILE_REQUIRED
+    const orchestrator = new CentralOrchestrator(createMockGeminiClient());
+    const noProfileUid = 'student-without-profile-xyz';
+    const chat = await orchestrator.chatWithCoach(noProfileUid, { message: 'Help me pick a role' });
+    const botMsg = chat.messages[chat.messages.length - 1];
+    await expect(
+      orchestrator.confirmCoachAction(noProfileUid, {
+        sessionId: chat.id,
+        messageId: botMsg.id,
+        decision: 'confirmed',
+      }),
+    ).rejects.toMatchObject({ statusCode: 400, code: 'PROFILE_REQUIRED' });
   });
 });

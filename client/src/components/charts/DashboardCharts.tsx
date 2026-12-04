@@ -49,7 +49,7 @@ export function SkillGapBarChart({
 
   if (data.length === 0) {
     return (
-      <div className="flex h-56 items-center justify-center text-sm text-slate-500">
+      <div className="flex h-56 items-center justify-center text-sm text-slate-400">
         Add skills or run a Skill Gap Analysis to visualize proficiency comparisons.
       </div>
     );
@@ -74,7 +74,7 @@ export function SkillGapBarChart({
 export function WeeklyProgressChart({ tasks }: { tasks: LearningTask[] }) {
   if (tasks.length === 0) {
     return (
-      <div className="flex h-56 items-center justify-center text-sm text-slate-500">
+      <div className="flex h-56 items-center justify-center text-sm text-slate-400">
         Generate your 30-day Learning Roadmap to track weekly task velocity.
       </div>
     );
@@ -140,7 +140,7 @@ export function ApplicationStatusChart({
 }) {
   if (applications.length === 0) {
     return (
-      <div className="flex h-52 items-center justify-center text-sm text-slate-500">
+      <div className="flex h-52 items-center justify-center text-sm text-slate-400">
         Save or track an opportunity to view your application pipeline.
       </div>
     );

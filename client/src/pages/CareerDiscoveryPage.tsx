@@ -4,13 +4,14 @@ import type { CareerRecommendation } from '@careerpilot/shared';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/lib/api';
+import { getCategoryBadgeVariant, normalizeFitScore } from '@/lib/utils';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input, Select } from '@/components/ui/Input';
-import { Modal } from '@/components/ui/Modal';
 import { Skeleton } from '@/components/ui/Progress';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/StateViews';
+import { CareerDetailModal } from '@/components/careers/CareerDetailModal';
 
 export function CareerDiscoveryPage() {
   const { profile, refreshProfile } = useAuth();
@@ -116,7 +117,6 @@ export function CareerDiscoveryPage() {
         subtitle="Explore Technology, Business, Research, Design, Entrepreneurship, Education, and Emerging tracks."
       />
 
-      {/* AI Discovery Prompt Bar */}
       <Card>
         <form onSubmit={handleRunAgent} className="flex flex-col gap-3 md:flex-row">
           <Input
@@ -138,19 +138,16 @@ export function CareerDiscoveryPage() {
             <option value="Other Fields">Other Fields</option>
           </Select>
           <Button type="submit" loading={generating}>
-            <Sparkles className="h-4 w-4" />
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
             Recommend Paths
           </Button>
         </form>
       </Card>
 
-      {/* AI Personalized Recommendations */}
       {aiRecs.length > 0 && (
         <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <h2 className="text-lg font-semibold text-white">
-              AI-Recommended Pathways for You
-            </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-semibold text-white">AI-Recommended Pathways for You</h2>
             <Badge variant="violet">AI Estimate & Reasoning</Badge>
           </div>
           <div className="grid gap-4 md:grid-cols-2">
@@ -159,22 +156,12 @@ export function CareerDiscoveryPage() {
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <Badge
-                        variant={
-                          rec.category === 'Technology'
-                            ? 'violet'
-                            : rec.category === 'Business'
-                              ? 'blue'
-                              : 'emerald'
-                        }
-                      >
+                      <Badge variant={getCategoryBadgeVariant(rec.category)}>
                         {rec.category}
                       </Badge>
                       <h3 className="mt-2 text-lg font-bold text-white">{rec.title}</h3>
                     </div>
-                    <Badge variant="blue">
-                      {Math.round(rec.fitScore > 0 && rec.fitScore <= 1 ? rec.fitScore * 100 : rec.fitScore)}% fit
-                    </Badge>
+                    <Badge variant="blue">{normalizeFitScore(rec.fitScore)}% fit</Badge>
                   </div>
                   <p className="mt-2 text-sm text-slate-300">{rec.description}</p>
                   <div className="mt-3 rounded-xl border border-violet-500/20 bg-violet-500/5 p-3 text-xs text-slate-300">
@@ -199,12 +186,11 @@ export function CareerDiscoveryPage() {
         </div>
       )}
 
-      {/* Searchable Curated Directory */}
       <div className="space-y-4">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <h2 className="text-lg font-semibold text-white">Curated Career Directory</h2>
           <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-500" />
+            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
             <Input
               aria-label="Search curated career directory"
               placeholder="Search roles or skills..."
@@ -242,130 +228,54 @@ export function CareerDiscoveryPage() {
             }
           />
         ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {catalog.filter(filterCareer).map((career) => (
-            <Card key={career.id} hover className="flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between">
-                  <Badge
-                    variant={
-                      career.category === 'Technology'
-                        ? 'violet'
-                        : career.category === 'Business'
-                          ? 'blue'
-                          : 'emerald'
-                    }
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {catalog.filter(filterCareer).map((career) => (
+              <Card key={career.id} hover className="flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <Badge variant={getCategoryBadgeVariant(career.category)}>
+                      {career.category}
+                    </Badge>
+                    <Compass className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                  </div>
+                  <h3 className="mt-2.5 text-base font-bold text-white">{career.title}</h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+                    {career.description}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {career.requiredSkills.slice(0, 4).map((skill) => (
+                      <span
+                        key={skill}
+                        className="rounded-md border border-slate-800 bg-slate-900/80 px-2 py-0.5 text-[11px] text-slate-300"
+                      >
+                        {skill}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className="mt-4 flex items-center justify-between border-t border-slate-800 pt-3">
+                  <Button variant="ghost" size="sm" onClick={() => setSelectedCareer(career)}>
+                    Inspect Role
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => handleSetTargetRole(career.title)}
                   >
-                    {career.category}
-                  </Badge>
-                  <Compass className="h-4 w-4 text-slate-500" />
+                    Select Target
+                  </Button>
                 </div>
-                <h3 className="mt-2.5 text-base font-bold text-white">{career.title}</h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
-                  {career.description}
-                </p>
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {career.requiredSkills.slice(0, 4).map((skill) => (
-                    <span
-                      key={skill}
-                      className="rounded-md border border-slate-800 bg-slate-900/80 px-2 py-0.5 text-[11px] text-slate-300"
-                    >
-                      {skill}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              <div className="mt-4 flex items-center justify-between border-t border-slate-800 pt-3">
-                <Button variant="ghost" size="sm" onClick={() => setSelectedCareer(career)}>
-                  Inspect Role
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => handleSetTargetRole(career.title)}
-                >
-                  Select Target
-                </Button>
-              </div>
-            </Card>
-          ))}
-        </div>
+              </Card>
+            ))}
+          </div>
         )}
       </div>
 
-      {/* Career Detail Modal */}
-      <Modal
-        open={Boolean(selectedCareer)}
-        onOpenChange={(open) => !open && setSelectedCareer(null)}
-        title={selectedCareer?.title || ''}
-        description={selectedCareer?.category}
-      >
-        {selectedCareer && (
-          <div className="space-y-4 text-sm text-slate-300">
-            <p>{selectedCareer.description}</p>
-            {selectedCareer.isAiEstimate && (
-              <div className="rounded-xl border border-violet-500/30 bg-violet-500/10 p-3 text-xs">
-                <strong className="text-violet-300">Why AI recommended this:</strong>{' '}
-                {selectedCareer.reasoning}
-              </div>
-            )}
-            <div>
-              <h4 className="mb-1.5 font-semibold text-white">Required Skills</h4>
-              <div className="flex flex-wrap gap-1.5">
-                {selectedCareer.requiredSkills.map((s) => (
-                  <Badge key={s} variant="blue">
-                    {s}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-            <div>
-              <h4 className="mb-1 font-semibold text-white">Recommended Qualifications</h4>
-              <ul className="list-disc space-y-1 pl-5 text-xs text-slate-300">
-                {selectedCareer.recommendedQualifications.map((q) => (
-                  <li key={q}>{q}</li>
-                ))}
-              </ul>
-            </div>
-            <div>
-              <h4 className="mb-1 font-semibold text-white">Learning Requirements</h4>
-              <ul className="list-disc space-y-1 pl-5 text-xs text-slate-300">
-                {selectedCareer.learningRequirements.map((l) => (
-                  <li key={l}>{l}</li>
-                ))}
-              </ul>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <h4 className="mb-1 font-semibold text-white">Suggested Projects</h4>
-                <ul className="list-disc space-y-1 pl-5 text-xs text-slate-300">
-                  {selectedCareer.suggestedProjects.map((p) => (
-                    <li key={p}>{p}</li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <h4 className="mb-1 font-semibold text-white">Alternative Pathways</h4>
-                <div className="flex flex-wrap gap-1.5">
-                  {selectedCareer.alternativePathways.map((alt) => (
-                    <Badge key={alt}>{alt}</Badge>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <div className="flex justify-end pt-2">
-              <Button
-                onClick={() => {
-                  handleSetTargetRole(selectedCareer.title);
-                  setSelectedCareer(null);
-                }}
-              >
-                Set as My Target Career
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      <CareerDetailModal
+        career={selectedCareer}
+        onClose={() => setSelectedCareer(null)}
+        onSelectTarget={handleSetTargetRole}
+      />
     </div>
   );
 }

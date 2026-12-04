@@ -8,13 +8,14 @@ import helmet from 'helmet';
 import { env } from './config/env.js';
 import { AppError, errorHandler } from './middleware/errorHandler.js';
 import { aiRouter } from './routes/ai.js';
+import { guestRouter } from './routes/guest.js';
 import { healthRouter } from './routes/health.js';
 import { studentRouter } from './routes/student.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function createTimeoutMiddleware(ms: number) {
-  return (req: Request, res: Response, next: NextFunction): void => {
+  return (_req: Request, res: Response, next: NextFunction): void => {
     const timer = setTimeout(() => {
       if (!res.headersSent) {
         next(new AppError('Request timed out', 504, 'REQUEST_TIMEOUT'));
@@ -40,11 +41,24 @@ export function createApp() {
     }),
   );
 
-  // Safe CORS allowlist: allows same-origin requests (!origin) and configured CLIENT_ORIGIN list
-  app.use(
-    cors({
+  // Safe CORS allowlist scoped to /api routes: allows same-origin requests, configured CLIENT_ORIGIN list,
+  // and dev localhost origins (excluding static SPA assets which browsers load with crossorigin tags).
+  app.use('/api', (req, res, next) => {
+    const requestHost = req.get('host');
+    const requestProto = req.protocol || 'https';
+    const expectedSameOrigin = requestHost ? `${requestProto}://${requestHost}` : '';
+    const expectedHttpsSameOrigin = requestHost ? `https://${requestHost}` : '';
+
+    return cors({
       origin(origin, callback) {
         if (!origin) {
+          callback(null, true);
+          return;
+        }
+        if (
+          expectedSameOrigin &&
+          (origin === expectedSameOrigin || origin === expectedHttpsSameOrigin)
+        ) {
           callback(null, true);
           return;
         }
@@ -52,15 +66,18 @@ export function createApp() {
           callback(null, true);
           return;
         }
-        if (!env.isProduction && (origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:'))) {
+        if (
+          !env.isProduction &&
+          (origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:'))
+        ) {
           callback(null, true);
           return;
         }
         callback(new AppError('Origin not allowed by CORS policy', 403, 'CORS_FORBIDDEN'));
       },
       credentials: true,
-    }),
-  );
+    })(req, res, next);
+  });
 
   // Safe structured request logger (never logs Authorization headers, tokens, or payloads)
   if (process.env.NODE_ENV !== 'test' && process.env.VITEST !== 'true') {
@@ -100,7 +117,19 @@ export function createApp() {
     },
   });
 
+  const guestSessionLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      error: 'Too many guest sessions created. Please pause briefly and try again.',
+      code: 'RATE_LIMITED',
+    },
+  });
+
   app.use('/api/health', healthRouter);
+  app.use('/api/guest', guestSessionLimiter, guestRouter);
   app.use('/api/ai', generalApiLimiter, aiRateLimiter, createTimeoutMiddleware(env.aiTimeoutMs + 5000), aiRouter);
   app.use('/api', generalApiLimiter, createTimeoutMiddleware(env.apiTimeoutMs), studentRouter);
 

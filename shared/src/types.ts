@@ -306,3 +306,9 @@ export interface DashboardSnapshot {
     sourceLabel: string;
   };
 }
+
+export interface GuestSession {
+  guestId: string;
+  token: string;
+  expiresAt: string;
+}

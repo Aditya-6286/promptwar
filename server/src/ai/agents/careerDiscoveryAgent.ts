@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { CareerRecommendation } from '@careerpilot/shared';
+import { normalizeFitScore } from '@careerpilot/shared/utils';
 import { sanitizeUntrustedInput, type GeminiClientPort } from '../geminiClient.js';
 import type { CompactStudentContext } from '../contextBuilder.js';
 
@@ -93,16 +94,10 @@ export async function runCareerDiscoveryAgent(
     signal,
   });
 
-  return result.recommendations.map((rec, idx) => {
-    const normalizedScore =
-      rec.fitScore > 0 && rec.fitScore <= 1
-        ? Math.round(rec.fitScore * 100)
-        : Math.round(rec.fitScore);
-    return {
-      ...rec,
-      fitScore: Math.max(0, Math.min(100, normalizedScore)),
-      id: `ai-career-${Date.now()}-${idx}`,
-      isAiEstimate: true,
-    };
-  });
+  return result.recommendations.map((rec, idx) => ({
+    ...rec,
+    fitScore: normalizeFitScore(rec.fitScore),
+    id: `ai-career-${Date.now()}-${idx}`,
+    isAiEstimate: true,
+  }));
 }

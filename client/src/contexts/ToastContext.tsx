@@ -37,11 +37,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div
         aria-live="polite"
+        aria-label="Application notifications"
         className="fixed bottom-4 right-4 z-[60] flex w-full max-w-sm flex-col gap-2 px-4 sm:px-0"
       >
         {toasts.map((t) => (
           <div
             key={t.id}
+            role={t.type === 'error' ? 'alert' : 'status'}
             className={cn(
               'glass-card flex items-start gap-3 rounded-xl p-3.5 shadow-xl',
               t.type === 'error' && 'border-rose-500/40',
@@ -50,27 +52,27 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             )}
           >
             {t.type === 'success' && (
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+              <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
             )}
             {t.type === 'error' && (
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+              <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
             )}
             {t.type === 'info' && (
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-400" />
+              <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-blue-400" />
             )}
             <div className="flex-1 text-sm">
               <p className="font-medium text-white">{t.title}</p>
               {t.description && (
-                <p className="mt-0.5 text-xs text-slate-400">{t.description}</p>
+                <p className="mt-0.5 text-xs text-slate-300">{t.description}</p>
               )}
             </div>
             <button
               type="button"
               onClick={() => dismiss(t.id)}
-              className="text-slate-400 hover:text-white cursor-pointer"
-              aria-label="Dismiss notification"
+              className="rounded p-0.5 text-slate-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 cursor-pointer"
+              aria-label={`Dismiss ${t.title}`}
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         ))}

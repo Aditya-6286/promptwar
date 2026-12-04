@@ -30,6 +30,7 @@ export function SkillGapPage() {
   const [selectedAssessmentId, setSelectedAssessmentId] = React.useState<string>('');
   const [analyzing, setAnalyzing] = React.useState(false);
   const [savingSkills, setSavingSkills] = React.useState(false);
+  const [loadError, setLoadError] = React.useState('');
 
   React.useEffect(() => {
     if (profile) {
@@ -38,15 +39,22 @@ export function SkillGapPage() {
     }
   }, [profile]);
 
-  React.useEffect(() => {
+  const loadAssessments = React.useCallback(() => {
+    setLoadError('');
     api
       .getSkillAssessments()
       .then((res) => {
         setAssessments(res.assessments);
         if (res.assessments.length > 0) setSelectedAssessmentId(res.assessments[0].id);
       })
-      .catch(() => {});
+      .catch((err) => {
+        setLoadError(err instanceof Error ? err.message : 'Unable to load skill assessments.');
+      });
   }, []);
+
+  React.useEffect(() => {
+    loadAssessments();
+  }, [loadAssessments]);
 
   const latest =
     assessments.find((a) => a.id === selectedAssessmentId) ?? assessments[0] ?? null;
@@ -130,12 +138,21 @@ export function SkillGapPage() {
         title="Skill Gap Analysis"
         subtitle="Manage your self-assessed competencies and benchmark them against target role standards."
         actions={
-          <Button onClick={handleRunGapAnalysis} loading={analyzing}>
-            <Sparkles className="h-4 w-4" />
-            Run AI Skill Gap Agent
-          </Button>
-        }
-      />
+            <Button onClick={handleRunGapAnalysis} loading={analyzing}>
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              Run AI Skill Gap Agent
+            </Button>
+          }
+        />
+
+      {loadError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
+        >
+          {loadError}
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Self-Assessed Skills Editor */}
@@ -197,7 +214,7 @@ export function SkillGapPage() {
 
             <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
               {skills.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-slate-800 p-4 text-center text-xs text-slate-500">
+                <p className="rounded-xl border border-dashed border-slate-800 p-4 text-center text-xs text-slate-400">
                   No skills recorded yet. Add your first skill above.
                 </p>
               ) : (
@@ -297,7 +314,11 @@ export function SkillGapPage() {
                   <Badge variant="violet">AI-Estimated Readiness</Badge>
                 </div>
               </CardHeader>
-              <Progress value={latest.readinessEstimate} className="mb-5" />
+              <Progress
+                value={latest.readinessEstimate}
+                label={`Readiness estimate ${latest.readinessEstimate}%`}
+                className="mb-5"
+              />
 
               <div className="mb-4">
                 <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">

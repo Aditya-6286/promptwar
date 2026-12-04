@@ -34,11 +34,17 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="glass-card flex flex-col items-center justify-center rounded-2xl px-6 py-12 text-center">
-      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-violet-500/30 bg-violet-500/10 text-violet-300">
+    <div
+      role="status"
+      className="glass-card flex flex-col items-center justify-center rounded-2xl px-6 py-12 text-center"
+    >
+      <div
+        aria-hidden="true"
+        className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-violet-500/30 bg-violet-500/10 text-violet-300"
+      >
         {icon}
       </div>
-      <h3 className="text-base font-semibold text-white">{title}</h3>
+      <h2 className="text-base font-semibold text-white">{title}</h2>
       <p className="mt-1.5 max-w-md text-sm text-slate-400">{description}</p>
       {action && <div className="mt-5">{action}</div>}
     </div>
@@ -55,15 +61,21 @@ export function ErrorState({
   onRetry?: () => void;
 }) {
   return (
-    <div className="glass-card flex flex-col items-center justify-center rounded-2xl border-rose-500/30 px-6 py-10 text-center">
-      <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-rose-500/15 text-rose-300">
+    <div
+      role="alert"
+      className="glass-card flex flex-col items-center justify-center rounded-2xl border-rose-500/30 px-6 py-10 text-center"
+    >
+      <div
+        aria-hidden="true"
+        className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-rose-500/15 text-rose-300"
+      >
         <AlertTriangle className="h-5 w-5" />
       </div>
-      <h3 className="text-base font-semibold text-white">{title}</h3>
-      <p className="mt-1 max-w-md text-sm text-slate-400">{message}</p>
+      <h2 className="text-base font-semibold text-white">{title}</h2>
+      <p className="mt-1 max-w-md text-sm text-slate-300">{message}</p>
       {onRetry && (
         <Button variant="outline" size="sm" onClick={onRetry} className="mt-4">
-          <RefreshCw className="h-3.5 w-3.5" />
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           Retry
         </Button>
       )}

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   proficiencyLevelSchema,
+  type AgentMemory,
   type AgentName,
   type CareerRecommendation,
   type ChatMessage,
@@ -88,7 +89,7 @@ export class CentralOrchestrator {
     uid: string,
     agent: AgentName,
     summary: string,
-    extraPatch: Record<string, unknown> = {},
+    extraPatch: Partial<AgentMemory> = {},
   ): Promise<void> {
     const existing = await store.getAgentMemory(uid);
     const nextRecs = [

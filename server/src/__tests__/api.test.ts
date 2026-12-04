@@ -275,6 +275,13 @@ describe('CareerPilot AI API Endpoints & Security', () => {
       .set('Origin', 'https://other-site.pages.dev');
     expect(blockedPreview.status).toBe(403);
 
+    // Same-origin browser requests (e.g., module scripts / same-origin fetches) succeed in production
+    const sameOriginRes = await request(prodApp)
+      .get('/api/health')
+      .set('Host', 'careerpilot-service.asia-south1.run.app')
+      .set('Origin', 'https://careerpilot-service.asia-south1.run.app');
+    expect(sameOriginRes.status).toBe(200);
+
     if (prevEnv !== undefined) process.env.NODE_ENV = prevEnv;
     if (prevOrigin !== undefined) process.env.CLIENT_ORIGIN = prevOrigin;
     else delete process.env.CLIENT_ORIGIN;

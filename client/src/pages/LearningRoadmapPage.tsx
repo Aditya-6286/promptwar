@@ -185,7 +185,7 @@ export function LearningRoadmapPage() {
                   </div>
                 </div>
               </div>
-              <Progress value={percent} className="mt-4" />
+              <Progress value={percent} label={`Roadmap completion ${percent}%`} className="mt-4" />
             </Card>
 
             <Card className="flex flex-col justify-center">
@@ -253,8 +253,9 @@ export function LearningRoadmapPage() {
                   <button
                     type="button"
                     onClick={() => handleToggle(task)}
-                    className="mt-0.5 text-slate-400 hover:text-violet-400 cursor-pointer"
-                    aria-label={`Mark day ${task.day} complete`}
+                    aria-pressed={task.completed}
+                    className="mt-0.5 rounded text-slate-400 hover:text-violet-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 cursor-pointer"
+                    aria-label={`Mark day ${task.day} (${task.topic}) as ${task.completed ? 'incomplete' : 'complete'}`}
                   >
                     {task.completed ? (
                       <CheckCircle2 className="h-5 w-5 text-emerald-400" />

@@ -1,28 +1,17 @@
 import * as React from 'react';
-import {
-  CheckCircle2,
-  Circle,
-  ExternalLink,
-  FolderGit2,
-  Plus,
-  Sparkles,
-  Trash2,
-} from 'lucide-react';
-import type {
-  DifficultyLevel,
-  ProjectItem,
-  ProjectStatus,
-} from '@careerpilot/shared';
-import { isSafeHttpUrl } from '@careerpilot/shared/utils';
+import { FolderGit2, Plus, Sparkles } from 'lucide-react';
+import type { DifficultyLevel, ProjectItem, ProjectStatus } from '@careerpilot/shared';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/lib/api';
-import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
+import { isSafeHttpUrl } from '@/lib/utils';
+import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input, Select } from '@/components/ui/Input';
 import { Skeleton } from '@/components/ui/Progress';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/StateViews';
+import { SavedProjectCard } from '@/components/projects/SavedProjectCard';
 
 type ProjectDraft = Omit<ProjectItem, 'id' | 'uid' | 'createdAt' | 'updatedAt'>;
 
@@ -128,9 +117,7 @@ export function ProjectLabPage() {
       return;
     }
     try {
-      const res = await api.updateProject(project.id, {
-        githubUrl: rawUrl,
-      });
+      const res = await api.updateProject(project.id, { githubUrl: rawUrl });
       setSavedProjects((prev) => prev.map((p) => (p.id === project.id ? res.project : p)));
       pushToast({
         type: 'success',
@@ -192,13 +179,12 @@ export function ProjectLabPage() {
             <option value="Advanced">Advanced</option>
           </Select>
           <Button type="submit" loading={generating}>
-            <Sparkles className="h-4 w-4" />
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
             Recommend Projects
           </Button>
         </form>
       </Card>
 
-      {/* Recommended Unsaved Projects */}
       {recommended.length > 0 && (
         <div className="space-y-3">
           <h2 className="text-lg font-semibold text-white">
@@ -214,7 +200,7 @@ export function ProjectLabPage() {
                       <h3 className="mt-2 text-lg font-bold text-white">{proj.title}</h3>
                     </div>
                     <Button size="sm" onClick={() => handleSaveDraft(proj)}>
-                      <Plus className="h-4 w-4" />
+                      <Plus className="h-4 w-4" aria-hidden="true" />
                       Save Project
                     </Button>
                   </div>
@@ -240,7 +226,6 @@ export function ProjectLabPage() {
         </div>
       )}
 
-      {/* Saved Projects Tracker */}
       <div className="space-y-4">
         <h2 className="text-lg font-semibold text-white">Your Project Workspace</h2>
         {loading ? (
@@ -256,158 +241,18 @@ export function ProjectLabPage() {
         ) : (
           <div className="space-y-4">
             {savedProjects.map((project) => (
-              <Card key={project.id}>
-                <CardHeader>
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="violet">{project.difficulty}</Badge>
-                      <Badge
-                        variant={
-                          project.status === 'completed'
-                            ? 'emerald'
-                            : project.status === 'in_progress'
-                              ? 'blue'
-                              : 'default'
-                        }
-                      >
-                        {project.status.replace('_', ' ')}
-                      </Badge>
-                    </div>
-                    <CardTitle className="mt-2 text-lg">{project.title}</CardTitle>
-                    <CardDescription className="mt-1">
-                      {project.problemStatement}
-                    </CardDescription>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Select
-                      aria-label={`Status for ${project.title}`}
-                      className="w-40"
-                      value={project.status}
-                      onChange={(e) =>
-                        handleUpdateStatus(project, e.target.value as ProjectStatus)
-                      }
-                    >
-                      <option value="saved">Saved</option>
-                      <option value="in_progress">In Progress</option>
-                      <option value="completed">Completed</option>
-                    </Select>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Delete ${project.title}`}
-                      onClick={() => handleDeleteProject(project.id)}
-                    >
-                      <Trash2 className="h-4 w-4 text-slate-400 hover:text-rose-400" />
-                    </Button>
-                  </div>
-                </CardHeader>
-
-                <div className="grid gap-5 lg:grid-cols-2">
-                  <div className="space-y-3">
-                    <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3 text-xs text-slate-300">
-                      <strong className="text-white">Architecture & Approach:</strong>{' '}
-                      {project.architectureOverview}
-                    </div>
-                    <div>
-                      <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                        Implementation Milestones
-                      </div>
-                      <div className="space-y-2">
-                        {project.implementationStages.map((stage) => (
-                          <button
-                            key={stage.id}
-                            type="button"
-                            onClick={() => handleToggleStage(project, stage.id)}
-                            className="flex w-full items-start gap-2.5 rounded-xl border border-slate-800 bg-slate-900/40 p-2.5 text-left hover:border-violet-500/35 cursor-pointer"
-                          >
-                            {stage.completed ? (
-                              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-                            ) : (
-                              <Circle className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
-                            )}
-                            <div>
-                              <div className="text-xs font-semibold text-white">
-                                {stage.title}
-                              </div>
-                              <div className="text-[11px] text-slate-400">
-                                {stage.description}
-                              </div>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="space-y-3">
-                    {project.expectedOutcome && (
-                      <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs text-slate-300">
-                        <strong className="text-emerald-300">Expected Outcome:</strong>{' '}
-                        {project.expectedOutcome}
-                      </div>
-                    )}
-                    <div>
-                      <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                        GitHub Documentation Checklist
-                      </div>
-                      <ul className="list-disc space-y-1 pl-5 text-xs text-slate-300">
-                        {project.githubChecklist.map((item) => (
-                          <li key={item}>{item}</li>
-                        ))}
-                      </ul>
-                    </div>
-                    {project.portfolioTips?.length > 0 && (
-                      <div>
-                        <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                          Portfolio Presentation Ideas
-                        </div>
-                        <ul className="list-disc space-y-1 pl-5 text-xs text-slate-300">
-                          {project.portfolioTips.map((tip) => (
-                            <li key={tip}>{tip}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    <div className="border-t border-slate-800 pt-3">
-                      <div className="mb-1.5 text-xs font-medium text-slate-300">
-                        GitHub Repository Link
-                      </div>
-                      <div className="flex gap-2">
-                        <Input
-                          placeholder="https://github.com/username/project"
-                          value={repoInputs[project.id] || ''}
-                          onChange={(e) =>
-                            setRepoInputs((prev) => ({
-                              ...prev,
-                              [project.id]: e.target.value,
-                            }))
-                          }
-                        />
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          onClick={() => handleSaveRepo(project)}
-                        >
-                          Save
-                        </Button>
-                      </div>
-                      {project.githubUrl && (
-                        <a
-                          href={project.githubUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="mt-2 inline-flex items-center gap-1 text-xs text-blue-400 hover:underline"
-                        >
-                          Open Repository
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </Card>
+              <SavedProjectCard
+                key={project.id}
+                project={project}
+                repoValue={repoInputs[project.id] || ''}
+                onRepoChange={(id, url) =>
+                  setRepoInputs((prev) => ({ ...prev, [id]: url }))
+                }
+                onSaveRepo={handleSaveRepo}
+                onUpdateStatus={handleUpdateStatus}
+                onToggleStage={handleToggleStage}
+                onDelete={handleDeleteProject}
+              />
             ))}
           </div>
         )}

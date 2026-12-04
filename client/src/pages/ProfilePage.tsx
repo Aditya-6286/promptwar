@@ -5,17 +5,11 @@ import type { StudentProfile } from '@careerpilot/shared';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/lib/api';
+import { parseCommaSeparatedList } from '@/lib/utils';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input, Label, Select, Textarea } from '@/components/ui/Input';
 import { PageHeader } from '@/components/ui/StateViews';
-
-function splitList(v: string): string[] {
-  return v
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
 
 export function ProfilePage() {
   const { user, profile, setProfile } = useAuth();
@@ -77,18 +71,18 @@ export function ProfilePage() {
         department: department.trim() || 'General Studies',
         academicYear,
         graduationYear,
-        careerInterests: splitList(interests),
+        careerInterests: parseCommaSeparatedList(interests),
         preferredJobRoles: profile?.preferredJobRoles || (targetCareerRole ? [targetCareerRole] : []),
         targetCareerRole: targetCareerRole.trim(),
         careerAmbitions: careerAmbitions.trim(),
         existingSkills: profile?.existingSkills || [],
         experienceLevel,
-        preferredIndustries: splitList(industries),
+        preferredIndustries: parseCommaSeparatedList(industries),
         learningPreferences: profile?.learningPreferences || ['Hands-on Projects'],
         availableStudyHoursPerWeek: Math.max(1, Number(studyHours) || 10),
         preferredLearningResources: profile?.preferredLearningResources || ['Official Docs'],
-        existingCertifications: splitList(certifications),
-        previousProjects: splitList(previousProjects),
+        existingCertifications: parseCommaSeparatedList(certifications),
+        previousProjects: parseCommaSeparatedList(previousProjects),
         onboardingCompleted: true,
       });
       setProfile(res.profile);

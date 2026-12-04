@@ -44,6 +44,7 @@ export interface AppEnv {
   firestoreEmulatorHost: string;
   firebaseAuthEmulatorHost: string;
   allowLocalDevMode: boolean;
+  guestSessionSecret: string;
 }
 
 export function loadEnv(): AppEnv {
@@ -87,6 +88,7 @@ export function loadEnv(): AppEnv {
     firebaseAuthEmulatorHost: (process.env.FIREBASE_AUTH_EMULATOR_HOST || '').trim(),
     allowLocalDevMode:
       !isProduction && process.env.ALLOW_LOCAL_DEV_MODE === 'true',
+    guestSessionSecret: (process.env.GUEST_SESSION_SECRET || '').trim(),
   };
 }
 

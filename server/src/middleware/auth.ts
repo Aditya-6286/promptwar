@@ -1,12 +1,14 @@
 import type { NextFunction, Request, Response } from 'express';
 import { env } from '../config/env.js';
 import { getFirebaseAuth, isFirebaseAdminConfigured } from '../config/firebase.js';
+import { verifyGuestToken } from '../services/guestSession.js';
 
 export interface AuthenticatedRequest extends Request {
   user?: {
     uid: string;
     email?: string;
     isDevMode?: boolean;
+    isGuest?: boolean;
   };
 }
 
@@ -24,6 +26,26 @@ export async function requireAuth(
       uid: devUidHeader.trim(),
       email: typeof req.headers['x-dev-email'] === 'string' ? req.headers['x-dev-email'] : undefined,
       isDevMode: true,
+    };
+    next();
+    return;
+  }
+
+  // Signed ephemeral guest session for competition judges (strictly isolated guest_* UID)
+  if (authHeader && authHeader.startsWith('Guest ')) {
+    const guestToken = authHeader.slice('Guest '.length).trim();
+    const verified = guestToken ? verifyGuestToken(guestToken) : null;
+    if (!verified) {
+      res.status(401).json({
+        error: 'Invalid or expired guest session token',
+        code: 'INVALID_TOKEN',
+      });
+      return;
+    }
+    req.user = {
+      uid: verified.uid,
+      email: 'guest-demo@careerpilot.ai',
+      isGuest: true,
     };
     next();
     return;

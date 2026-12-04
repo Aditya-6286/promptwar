@@ -183,7 +183,11 @@ export function DashboardPage() {
               </Badge>
             )}
           </div>
-          <Progress value={latestAssessment?.readinessEstimate || 0} className="mt-2.5" />
+          <Progress
+            value={latestAssessment?.readinessEstimate || 0}
+            label="Readiness estimate"
+            className="mt-2.5"
+          />
         </Card>
 
         <Card>
@@ -285,8 +289,9 @@ export function DashboardPage() {
                   <button
                     type="button"
                     onClick={() => handleToggleTask(task.id, !task.completed)}
-                    className="mt-0.5 text-slate-400 hover:text-violet-400 cursor-pointer"
-                    aria-label={`Toggle Day ${task.day}`}
+                    aria-pressed={task.completed}
+                    className="mt-0.5 rounded text-slate-400 hover:text-violet-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 cursor-pointer"
+                    aria-label={`Mark Day ${task.day} (${task.topic}) as ${task.completed ? 'incomplete' : 'complete'}`}
                   >
                     {task.completed ? (
                       <CheckCircle2 className="h-5 w-5 text-emerald-400" />

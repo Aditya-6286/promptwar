@@ -21,3 +21,21 @@ export function proficiencyToScore(level: string): number {
       return 10;
   }
 }
+
+export function normalizeFitScore(rawScore: number): number {
+  const scaled = rawScore > 0 && rawScore <= 1 ? Math.round(rawScore * 100) : Math.round(rawScore);
+  return Math.max(0, Math.min(100, scaled));
+}
+
+export function parseCommaSeparatedList(value: string): string[] {
+  return value
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+const GUEST_UID_PATTERN = /^guest_[a-f0-9]{24}$/;
+
+export function isGuestUid(uid: string): boolean {
+  return GUEST_UID_PATTERN.test(uid);
+}

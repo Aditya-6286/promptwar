@@ -12,7 +12,13 @@ import {
   skillAnalysisRequestSchema,
   userPreferencesSchema,
 } from '../schemas.js';
-import { isSafeHttpUrl, proficiencyToScore } from '../utils.js';
+import {
+  isGuestUid,
+  isSafeHttpUrl,
+  normalizeFitScore,
+  parseCommaSeparatedList,
+  proficiencyToScore,
+} from '../utils.js';
 
 describe('shared Zod schemas', () => {
   it('validates complete student onboarding profiles across non-CS degrees', () => {
@@ -150,6 +156,17 @@ describe('shared Zod schemas', () => {
 
     expect(proficiencyToScore('expert')).toBe(100);
     expect(proficiencyToScore('unknown')).toBe(10);
+    expect(normalizeFitScore(0.87)).toBe(87);
+    expect(normalizeFitScore(120)).toBe(100);
+    expect(normalizeFitScore(-5)).toBe(0);
+    expect(parseCommaSeparatedList(' Python, SQL , , TypeScript ')).toEqual([
+      'Python',
+      'SQL',
+      'TypeScript',
+    ]);
+    expect(isGuestUid('guest_0123456789abcdef01234567')).toBe(true);
+    expect(isGuestUid('firebase-uid-1234567890')).toBe(false);
+    expect(isGuestUid('guest_short')).toBe(false);
   });
 
   it('provides valid curated career and opportunity catalogs with safe verification metadata', () => {

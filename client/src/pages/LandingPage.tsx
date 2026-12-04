@@ -87,66 +87,68 @@ const CATEGORIES = [
 
 export function LandingPage() {
   const { user } = useAuth();
+  const isSignedInAccount = Boolean(user && !user.isGuest);
 
   return (
     <div className="min-h-screen bg-[#060918] text-slate-100">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:rounded-xl focus:bg-violet-600 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+      >
+        Skip to main content
+      </a>
       {/* Top Navbar */}
       <header className="sticky top-0 z-40 border-b border-slate-800/70 bg-[#060918]/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6 lg:px-8">
-          <Link to="/" className="flex items-center gap-2.5">
+          <Link to="/" className="flex items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-blue-500 text-white shadow-lg">
-              <Sparkles className="h-5 w-5" />
+              <Sparkles className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
               <span className="text-base font-bold text-white">CareerPilot AI</span>
             </div>
           </Link>
 
-          <nav className="hidden items-center gap-6 text-sm text-slate-300 md:flex">
-            <a href="#features" className="hover:text-white">
+          <nav aria-label="Landing Navigation" className="hidden items-center gap-6 text-sm text-slate-300 md:flex">
+            <a href="#features" className="rounded hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500">
               Features
             </a>
-            <a href="#how-it-works" className="hover:text-white">
+            <a href="#how-it-works" className="rounded hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500">
               How It Works
             </a>
-            <a href="#agents" className="hover:text-white">
+            <a href="#agents" className="rounded hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500">
               AI Agents
             </a>
-            <a href="#categories" className="hover:text-white">
+            <a href="#categories" className="rounded hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500">
               Careers
             </a>
           </nav>
 
           <div className="flex items-center gap-2.5">
-            {user ? (
-              <Link to="/dashboard">
-                <Button size="sm">
-                  Open Dashboard
-                  <ArrowRight className="h-4 w-4" />
+            {!isSignedInAccount && (
+              <Link to="/login">
+                <Button variant="ghost" size="sm">
+                  Sign In
                 </Button>
               </Link>
-            ) : (
-              <>
-                <Link to="/login">
-                  <Button variant="ghost" size="sm">
-                    Log In
-                  </Button>
-                </Link>
-                <Link to="/signup">
-                  <Button size="sm">Get Started</Button>
-                </Link>
-              </>
             )}
+            <Link to="/dashboard">
+              <Button size="sm">
+                {isSignedInAccount ? 'Open Dashboard' : 'Launch Live App'}
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </Link>
           </div>
         </div>
       </header>
 
+      <main id="main-content" tabIndex={-1} className="focus:outline-none">
       {/* Hero Section */}
       <section className="relative overflow-hidden px-4 pb-20 pt-16 sm:px-6 lg:px-8 lg:pt-24">
         <div className="mx-auto max-w-5xl text-center">
           <Badge variant="violet" className="mb-5 px-3.5 py-1 text-xs">
-            <Layers className="h-3.5 w-3.5" />
-            AI-Powered Career Operating System for College Students
+            <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+            AI-Powered Career Operating System · Instant Guest Access
           </Badge>
 
           <h1 className="text-4xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-6xl">
@@ -163,10 +165,15 @@ export function LandingPage() {
           </p>
 
           <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
-            <Link to={user ? '/dashboard' : '/signup'}>
+            <Link to="/dashboard">
               <Button size="lg">
-                {user ? 'Go to Dashboard' : 'Launch Your Career OS'}
-                <ArrowRight className="h-4 w-4" />
+                Launch Live Career OS (No Login)
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </Link>
+            <Link to="/onboarding">
+              <Button variant="secondary" size="lg">
+                Customize Student Profile
               </Button>
             </Link>
             <a href="#agents">
@@ -354,10 +361,10 @@ export function LandingPage() {
                 Entrepreneurship, Education, and Emerging Careers.
               </p>
             </div>
-            <Link to="/signup">
+            <Link to="/dashboard">
               <Button variant="outline" size="sm">
-                Start Exploring
-                <ArrowRight className="h-4 w-4" />
+                Explore Live Tracks
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Button>
             </Link>
           </div>
@@ -383,6 +390,7 @@ export function LandingPage() {
           </div>
         </div>
       </section>
+      </main>
 
       {/* CTA + Footer */}
       <footer className="border-t border-slate-800/80 px-4 py-12 sm:px-6 lg:px-8">

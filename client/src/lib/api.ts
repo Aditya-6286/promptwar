@@ -4,6 +4,7 @@ import type {
   ChatSession,
   DashboardSnapshot,
   DifficultyLevel,
+  GuestSession,
   LearningRoadmap,
   LearningTask,
   NotificationItem,
@@ -19,6 +20,7 @@ import { auth } from './firebase';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 const DEV_SESSION_KEY = 'careerpilot_dev_user';
+const GUEST_SESSION_KEY = 'careerpilot_guest_session';
 
 export interface DevSessionUser {
   uid: string;
@@ -26,10 +28,31 @@ export interface DevSessionUser {
   displayName: string;
 }
 
+function safeStorageGet(key: string): string | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeStorageSet(key: string, value: string | null): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (value === null) {
+      localStorage.removeItem(key);
+    } else {
+      localStorage.setItem(key, value);
+    }
+  } catch {
+    // Ignore storage unavailability (e.g., restricted cookies/incognito frames)
+  }
+}
+
 export function getStoredDevUser(): DevSessionUser | null {
   if (!import.meta.env.DEV) return null;
   try {
-    const raw = localStorage.getItem(DEV_SESSION_KEY);
+    const raw = safeStorageGet(DEV_SESSION_KEY);
     return raw ? (JSON.parse(raw) as DevSessionUser) : null;
   } catch {
     return null;
@@ -38,11 +61,63 @@ export function getStoredDevUser(): DevSessionUser | null {
 
 export function setStoredDevUser(user: DevSessionUser | null): void {
   if (!import.meta.env.DEV) return;
-  if (!user) {
-    localStorage.removeItem(DEV_SESSION_KEY);
-  } else {
-    localStorage.setItem(DEV_SESSION_KEY, JSON.stringify(user));
+  safeStorageSet(DEV_SESSION_KEY, user ? JSON.stringify(user) : null);
+}
+
+export function getStoredGuestSession(): GuestSession | null {
+  try {
+    const raw = safeStorageGet(GUEST_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as GuestSession;
+    if (!parsed?.guestId || !parsed?.token || !parsed?.expiresAt) {
+      return null;
+    }
+    if (Date.parse(parsed.expiresAt) <= Date.now()) {
+      safeStorageSet(GUEST_SESSION_KEY, null);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
   }
+}
+
+export function setStoredGuestSession(session: GuestSession | null): void {
+  safeStorageSet(GUEST_SESSION_KEY, session ? JSON.stringify(session) : null);
+}
+
+export function clearStoredGuestSession(): void {
+  setStoredGuestSession(null);
+}
+
+let inFlightGuestSession: Promise<GuestSession> | null = null;
+
+export async function ensureGuestSession(): Promise<GuestSession> {
+  const existing = getStoredGuestSession();
+  if (existing) return existing;
+
+  if (inFlightGuestSession) return inFlightGuestSession;
+  inFlightGuestSession = (async () => {
+    const res = await fetch(`${API_BASE}/api/guest/session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new ApiError(
+        payload.error || 'Could not start guest demo session',
+        res.status,
+        payload.code,
+      );
+    }
+    const session = payload as GuestSession;
+    setStoredGuestSession(session);
+    return session;
+  })().finally(() => {
+    inFlightGuestSession = null;
+  });
+
+  return inFlightGuestSession;
 }
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
@@ -56,6 +131,10 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
       'x-dev-uid': devUser.uid,
       'x-dev-email': devUser.email,
     };
+  }
+  const guestSession = getStoredGuestSession();
+  if (guestSession) {
+    return { Authorization: `Guest ${guestSession.token}` };
   }
   return {};
 }
@@ -71,7 +150,11 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  retryGuestOnce = true,
+): Promise<T> {
   const authHeaders = await getAuthHeaders();
   const res = await fetch(`${API_BASE}${path}`, {
     ...options,
@@ -91,6 +174,20 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     );
   }
 
+  // Automatically recover stale/expired guest tokens without disrupting judges
+  if (
+    res.status === 401 &&
+    retryGuestOnce &&
+    !auth?.currentUser &&
+    !getStoredDevUser() &&
+    getStoredGuestSession() &&
+    !path.startsWith('/api/guest/')
+  ) {
+    clearStoredGuestSession();
+    await ensureGuestSession();
+    return request<T>(path, options, false);
+  }
+
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new ApiError(
@@ -103,6 +200,11 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  createGuestSession: () => ensureGuestSession(),
+
+  resetGuestSession: () =>
+    request<{ ok: boolean }>('/api/guest/reset', { method: 'POST' }),
+
   getHealth: () =>
     request<{
       status: string;

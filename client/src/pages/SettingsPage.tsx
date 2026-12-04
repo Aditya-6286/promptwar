@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { KeyRound, Save, ShieldCheck } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { KeyRound, RotateCcw, Save, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/lib/api';
@@ -9,8 +10,10 @@ import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/StateViews';
 
 export function SettingsPage() {
-  const { user, account, firebaseConfigured, resetPassword, refreshProfile } = useAuth();
+  const { user, account, firebaseConfigured, resetPassword, refreshProfile, resetGuestWorkspace } = useAuth();
   const { pushToast } = useToast();
+  const [healthError, setHealthError] = React.useState(false);
+  const [resetting, setResetting] = React.useState(false);
 
   const [emailDeadlineReminders, setEmailDeadlineReminders] = React.useState(
     account?.preferences.emailDeadlineReminders ?? true,
@@ -32,7 +35,15 @@ export function SettingsPage() {
   } | null>(null);
 
   React.useEffect(() => {
-    api.getHealth().then(setHealth).catch(() => {});
+    api
+      .getHealth()
+      .then((res) => {
+        setHealthError(false);
+        setHealth(res);
+      })
+      .catch(() => {
+        setHealthError(true);
+      });
   }, []);
 
   React.useEffect(() => {
@@ -80,6 +91,22 @@ export function SettingsPage() {
         title: 'Could not send reset email',
         description: err instanceof Error ? err.message : undefined,
       });
+    }
+  };
+
+  const handleResetDemo = async () => {
+    setResetting(true);
+    try {
+      await resetGuestWorkspace();
+      pushToast({ type: 'success', title: 'Guest demo workspace reset' });
+    } catch (err) {
+      pushToast({
+        type: 'error',
+        title: 'Could not reset demo',
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -154,31 +181,55 @@ export function SettingsPage() {
           <CardHeader>
             <div>
               <CardTitle>Account & Security</CardTitle>
-              <CardDescription>Firebase Authentication & Firestore data isolation</CardDescription>
+              <CardDescription>
+                {user?.isGuest
+                  ? 'Isolated ephemeral Guest Demo workspace (private user records stay locked)'
+                  : 'Firebase Authentication & Firestore data isolation'}
+              </CardDescription>
             </div>
-            <Badge variant={firebaseConfigured ? 'emerald' : 'amber'}>
-              <ShieldCheck className="h-3.5 w-3.5" />
-              {firebaseConfigured ? 'Firebase Auth Active' : 'Local Dev Mode'}
+            <Badge variant={user?.isGuest ? 'violet' : firebaseConfigured ? 'emerald' : 'amber'}>
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              {user?.isGuest
+                ? 'Guest Demo Mode'
+                : firebaseConfigured
+                  ? 'Firebase Auth Active'
+                  : 'Local Dev Mode'}
             </Badge>
           </CardHeader>
 
           <div className="space-y-4 text-sm text-slate-300">
             <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3.5">
-              <div className="text-xs text-slate-400">Signed-in Email</div>
-              <div className="mt-1 font-medium text-white">{user?.email || '—'}</div>
-              <div className="mt-1 font-mono text-[11px] text-slate-500">
+              <div className="text-xs text-slate-400">
+                {user?.isGuest ? 'Active Session Type' : 'Signed-in Email'}
+              </div>
+              <div className="mt-1 font-medium text-white">
+                {user?.isGuest ? 'Anonymous Guest Judge Session (Isolated)' : user?.email || '—'}
+              </div>
+              <div className="mt-1 font-mono text-[11px] text-slate-400">
                 UID: {user?.uid}
               </div>
             </div>
 
-            <Button
-              variant="outline"
-              onClick={handlePasswordReset}
-              disabled={!firebaseConfigured}
-            >
-              <KeyRound className="h-4 w-4" />
-              Send Password Reset Email
-            </Button>
+            {user?.isGuest ? (
+              <div className="flex flex-wrap gap-2.5">
+                <Button variant="outline" loading={resetting} onClick={handleResetDemo}>
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                  Reset Guest Demo Workspace
+                </Button>
+                <Link to="/signup">
+                  <Button variant="secondary">Create Permanent Account</Button>
+                </Link>
+              </div>
+            ) : (
+              <Button
+                variant="outline"
+                onClick={handlePasswordReset}
+                disabled={!firebaseConfigured}
+              >
+                <KeyRound className="h-4 w-4" aria-hidden="true" />
+                Send Password Reset Email
+              </Button>
+            )}
 
             <div className="border-t border-slate-800 pt-4">
               <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
@@ -199,8 +250,12 @@ export function SettingsPage() {
                     </div>
                   </div>
                 </div>
+              ) : healthError ? (
+                <div role="alert" className="text-xs text-rose-300">
+                  Unable to reach backend health endpoint right now.
+                </div>
               ) : (
-                <div className="text-xs text-slate-500">Checking API status…</div>
+                <div className="text-xs text-slate-400">Checking API status…</div>
               )}
             </div>
           </div>

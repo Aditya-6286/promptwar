@@ -11,7 +11,13 @@ import {
 } from 'firebase/auth';
 import type { StudentProfile, UserAccount } from '@careerpilot/shared';
 import { auth, isFirebaseConfigured } from '@/lib/firebase';
-import { api, getStoredDevUser, setStoredDevUser } from '@/lib/api';
+import {
+  api,
+  clearStoredGuestSession,
+  ensureGuestSession,
+  getStoredDevUser,
+  setStoredDevUser,
+} from '@/lib/api';
 import { formatAuthError } from '@/lib/utils';
 
 export interface AuthUser {
@@ -19,6 +25,7 @@ export interface AuthUser {
   email: string;
   displayName: string;
   isDevMode: boolean;
+  isGuest: boolean;
 }
 
 interface AuthContextValue {
@@ -31,6 +38,8 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   loginDevSandbox: (name: string, email: string) => Promise<void>;
+  enterGuestMode: () => Promise<void>;
+  resetGuestWorkspace: () => Promise<void>;
   logout: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -56,36 +65,84 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const enterGuestMode = React.useCallback(async () => {
+    const guest = await ensureGuestSession();
+    setUser({
+      uid: guest.guestId,
+      email: 'guest-demo@careerpilot.ai',
+      displayName: 'Guest Judge',
+      isDevMode: false,
+      isGuest: true,
+    });
+    await refreshProfile();
+  }, [refreshProfile]);
+
+  const resetGuestWorkspace = React.useCallback(async () => {
+    await api.resetGuestSession();
+    await refreshProfile();
+  }, [refreshProfile]);
+
   React.useEffect(() => {
+    let active = true;
+
+    const activateGuestFallback = async () => {
+      try {
+        const guest = await ensureGuestSession();
+        if (!active) return;
+        setUser({
+          uid: guest.guestId,
+          email: 'guest-demo@careerpilot.ai',
+          displayName: 'Guest Judge',
+          isDevMode: false,
+          isGuest: true,
+        });
+        await refreshProfile();
+      } catch {
+        if (!active) return;
+        setUser(null);
+        setProfile(null);
+        setAccount(null);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
     if (auth && isFirebaseConfigured) {
       const unsub = onAuthStateChanged(auth, async (fbUser) => {
+        if (!active) return;
         if (fbUser) {
+          clearStoredGuestSession();
           setUser({
             uid: fbUser.uid,
             email: fbUser.email || '',
             displayName: fbUser.displayName || fbUser.email?.split('@')[0] || 'Student',
             isDevMode: false,
+            isGuest: false,
           });
           await refreshProfile();
+          if (active) setLoading(false);
         } else {
-          setUser(null);
-          setProfile(null);
-          setAccount(null);
+          await activateGuestFallback();
         }
-        setLoading(false);
       });
-      return unsub;
+      return () => {
+        active = false;
+        unsub();
+      };
     }
 
-    // Check explicit local dev sandbox session (DEV only)
     const devUser = getStoredDevUser();
     if (devUser) {
-      setUser({ ...devUser, isDevMode: true });
-      refreshProfile().finally(() => setLoading(false));
+      setUser({ ...devUser, isDevMode: true, isGuest: false });
+      refreshProfile().finally(() => {
+        if (active) setLoading(false);
+      });
     } else {
-      setLoading(false);
+      activateGuestFallback();
     }
-    return undefined;
+    return () => {
+      active = false;
+    };
   }, [refreshProfile]);
 
   const signUp = async (name: string, email: string, password: string) => {
@@ -99,11 +156,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (name.trim()) {
         await updateProfile(cred.user, { displayName: name.trim() });
       }
+      clearStoredGuestSession();
       setUser({
         uid: cred.user.uid,
         email: cred.user.email || email,
         displayName: name.trim() || email.split('@')[0],
         isDevMode: false,
+        isGuest: false,
       });
       await refreshProfile();
     } catch (err) {
@@ -119,11 +178,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     try {
       const cred = await signInWithEmailAndPassword(auth, email, password);
+      clearStoredGuestSession();
       setUser({
         uid: cred.user.uid,
         email: cred.user.email || email,
         displayName: cred.user.displayName || email.split('@')[0],
         isDevMode: false,
+        isGuest: false,
       });
       await refreshProfile();
     } catch (err) {
@@ -141,11 +202,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
       const cred = await signInWithPopup(auth, provider);
+      clearStoredGuestSession();
       setUser({
         uid: cred.user.uid,
         email: cred.user.email || '',
         displayName: cred.user.displayName || cred.user.email?.split('@')[0] || 'Student',
         isDevMode: false,
+        isGuest: false,
       });
       await refreshProfile();
     } catch (err) {
@@ -165,18 +228,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       displayName: name.trim() || cleanEmail.split('@')[0],
     };
     setStoredDevUser(devUser);
-    setUser({ ...devUser, isDevMode: true });
+    setUser({ ...devUser, isDevMode: true, isGuest: false });
     await refreshProfile();
   };
 
   const logout = async () => {
-    if (auth && isFirebaseConfigured) {
+    if (auth && isFirebaseConfigured && auth.currentUser) {
       await signOut(auth);
     }
     setStoredDevUser(null);
-    setUser(null);
-    setProfile(null);
-    setAccount(null);
+    await enterGuestMode();
   };
 
   const resetPassword = async (email: string) => {
@@ -204,6 +265,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         loginWithGoogle,
         loginDevSandbox,
+        enterGuestMode,
+        resetGuestWorkspace,
         logout,
         resetPassword,
         refreshProfile,

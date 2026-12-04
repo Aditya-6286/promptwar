@@ -42,10 +42,10 @@ export function ResetPasswordPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#060918] px-4 py-12">
-      <div className="w-full max-w-md">
+      <main className="w-full max-w-md">
         <Link to="/" className="mb-8 flex items-center justify-center gap-2.5">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-blue-500 text-white">
-            <Sparkles className="h-5 w-5" />
+            <Sparkles className="h-5 w-5" aria-hidden="true" />
           </div>
           <span className="text-xl font-bold text-white">CareerPilot AI</span>
         </Link>
@@ -116,7 +116,7 @@ export function ResetPasswordPage() {
             </Link>
           </div>
         </Card>
-      </div>
+      </main>
     </div>
   );
 }

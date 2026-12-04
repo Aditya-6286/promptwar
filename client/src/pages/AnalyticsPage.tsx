@@ -65,6 +65,7 @@ export function AnalyticsPage() {
           </div>
           <Progress
             value={totalTasks ? (completedTasks / totalTasks) * 100 : 0}
+            label="Task completion percentage"
             className="mt-3"
           />
         </Card>

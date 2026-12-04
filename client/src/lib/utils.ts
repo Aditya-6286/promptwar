@@ -1,11 +1,29 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { isSafeHttpUrl, proficiencyToScore } from '@careerpilot/shared/utils';
+import {
+  isGuestUid,
+  isSafeHttpUrl,
+  normalizeFitScore,
+  parseCommaSeparatedList,
+  proficiencyToScore,
+} from '@careerpilot/shared/utils';
 
-export { isSafeHttpUrl, proficiencyToScore };
+export {
+  isGuestUid,
+  isSafeHttpUrl,
+  normalizeFitScore,
+  parseCommaSeparatedList,
+  proficiencyToScore,
+};
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
+}
+
+export function getCategoryBadgeVariant(category: string): 'violet' | 'blue' | 'emerald' {
+  if (category === 'Technology') return 'violet';
+  if (category === 'Business') return 'blue';
+  return 'emerald';
 }
 
 export function formatShortDate(iso?: string): string {
@@ -19,7 +37,10 @@ export function formatShortDate(iso?: string): string {
   });
 }
 
-export function formatAuthError(err: unknown, fallback = 'Authentication failed. Please try again.'): string {
+export function formatAuthError(
+  err: unknown,
+  fallback = 'Authentication failed. Please try again.',
+): string {
   const raw = err instanceof Error ? err.message : '';
   const codeMatch = raw.match(/\((auth\/[a-z0-9-]+)\)/i);
   const code = codeMatch ? codeMatch[1].toLowerCase() : '';
